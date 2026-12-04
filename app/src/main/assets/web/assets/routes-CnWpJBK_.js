@@ -10985,6 +10985,17 @@ function Po(e) {
     );
   };
 }
+var __ZC = {
+  walker: { hp: 110, spd: 1.05, h: 1.78, w: 0.5, kill: 3.2, coins: 120, bite: 0.8, notice: 30, mass: 0.05 },
+  runner: { hp: 90, spd: 4.4, h: 1.76, w: 0.5, kill: 3.6, coins: 160, bite: 0.7, notice: 42, mass: 0.05, leap: 5.5 },
+  crawler: { hp: 70, spd: 0.8, h: 0.6, w: 1.5, kill: 1.4, coins: 100, bite: 0.6, notice: 22, mass: 0.03 },
+  hound: { hp: 75, spd: 7.2, h: 0.85, w: 1.3, kill: 3.2, coins: 180, bite: 0.6, notice: 50, mass: 0.04, leap: 7 },
+  brute: { hp: 560, spd: 1.5, h: 2.45, w: 1.05, kill: 10.5, coins: 450, bite: 3.2, notice: 36, mass: 0.28, charge: 5.4 },
+};
+var __ZSKIN = ["#8e9a84", "#9aa08a", "#7f8c78", "#a39d8c", "#8a8f7e"],
+  __ZCLOTH = ["#3d4450", "#4a3f35", "#2f3a2f", "#5a4e44", "#3b3340", "#5d5d5d", "#56443a"],
+  __ZPANTS = ["#2a2c33", "#3a3226", "#23272e", "#33302b"],
+  __zpick = (a) => a[Math.floor(Math.random() * a.length)];
 var Fo = class {
     stage;
     vehicle;
@@ -11041,9 +11052,10 @@ var Fo = class {
     zombieCoins = 0;
     zombieCombo = 0;
     zombieComboTimer = 0;
-    nextZombieX = 25;
+    nextZombieX = 70;
     zombieLimbs = [];
     bloodSplats = [];
+    zHurt = 0;
     constructor(e, t, n, r, i, modeConfig) {
       if (
         ((this.stage = e),
@@ -11057,7 +11069,7 @@ var Fo = class {
         (this.zombieCoins = 0),
         (this.zombieCombo = 0),
         (this.zombieComboTimer = 0),
-        (this.nextZombieX = 25),
+        (this.nextZombieX = 70),(this.zHurt = 0),
         (this.zombieLimbs = []),
         (this.bloodSplats = []),
         (this.bots = []),
@@ -11091,6 +11103,315 @@ var Fo = class {
         (this.cam.y = a.y),
         this.snap(this.prev),
         this.update(0));
+    }
+    zSpawnGroup(x0) {
+      let tier = Math.min(1, x0 / 1500),
+        r = Math.random(),
+        group = [];
+      if (x0 > 260 && r < 0.12 + tier * 0.1) {
+        group = ["brute"];
+        if (Math.random() < 0.5) group.push("walker");
+      } else if (x0 > 140 && r < 0.3 + tier * 0.1) {
+        let n = 2 + (Math.random() < 0.4 + tier * 0.3 ? 1 : 0);
+        for (let i = 0; i < n; i++) group.push("hound");
+      } else if (r < 0.55) {
+        let n = 1 + Math.floor(Math.random() * (2 + tier * 3));
+        for (let i = 0; i < n; i++) group.push(Math.random() < 0.3 ? "crawler" : "walker");
+      } else if (r < 0.75) {
+        let n = 1 + Math.floor(Math.random() * (1 + tier * 2));
+        for (let i = 0; i < n; i++) group.push(x0 > 80 && Math.random() < 0.7 ? "runner" : "walker");
+      } else {
+        group = ["walker", "crawler"];
+        if (Math.random() < 0.5 + tier * 0.3) group.push(x0 > 80 ? "runner" : "walker");
+      }
+      let x = x0;
+      for (let type of group) {
+        let c = __ZC[type],
+          hp = c.hp * (1 + tier * 0.4),
+          dormant = type === "walker" && Math.random() < 0.3;
+        this.zombies.push({
+          x, y: this.height(x), vx: 0, vy: 0, air: !1, type, hp, maxHp: hp, coins: c.coins, alive: !0,
+          facing: Math.random() < 0.5 ? -1 : 1, state: dormant ? "buried" : "idle", st: 0,
+          animTime: Math.random() * 10, groanCooldown: 1 + Math.random() * 4, hitCooldown: 0, flash: 0,
+          biteT: 0, kb: 0, spin: 0, wander: Math.random() < 0.35 ? 0 : (Math.random() - 0.5) * 0.8,
+          seed: Math.random(), skin: __zpick(__ZSKIN), cloth: __zpick(__ZCLOTH), pants: __zpick(__ZPANTS),
+          lx: 0, ly: 0, rise: dormant ? 0 : 1,
+        });
+        x += type === "hound" ? 1.5 + Math.random() * 2.5 : 2.5 + Math.random() * 4.5;
+      }
+      return x;
+    }
+    zBleed(x, y, n, dir, power) {
+      let cols = ["#7a0000", "#5c0303", "#8f0a0a", "#4a0202", "#6b0505"];
+      for (let i = 0; i < n; i++) {
+        let sp = (0.8 + Math.random() * 3.8) * (1 + Math.min(power, 15) * 0.07);
+        this.particles.push({
+          x: x + (Math.random() - 0.5) * 0.3, y: y + (Math.random() - 0.5) * 0.3,
+          vx: dir * sp * (0.3 + Math.random()) + (Math.random() - 0.5) * 2.5,
+          vy: 0.8 + Math.random() * 4.5 * (0.6 + Math.min(power, 15) * 0.05),
+          color: cols[(Math.random() * cols.length) | 0], size: 0.025 + Math.random() * 0.06,
+          life: 0, max: 0.7 + Math.random() * 0.6, g: 15,
+        });
+      }
+    }
+    zDecal(x, r) {
+      this.bloodSplats.push({ x, y: this.height(x), rad: r * (0.7 + Math.random() * 0.5), seed: Math.random() * 100, a: 0.8 + Math.random() * 0.15 });
+      if (this.bloodSplats.length > 50) this.bloodSplats.splice(0, this.bloodSplats.length - 50);
+    }
+    zHitTest(z, x, y) {
+      let c = __ZC[z.type],
+        h = c.h * (z.state === "buried" ? 0 : z.rise);
+      if (h < 0.2) return 0;
+      if (Math.abs(x - z.x) > c.w * 0.5 + 0.14) return 0;
+      if (y < z.y - 0.15 || y > z.y + h + 0.12) return 0;
+      if (z.type === "walker" || z.type === "runner" || z.type === "brute") return y > z.y + h * 0.82 ? 2 : 1;
+      if ((x - z.x) * z.facing > c.w * 0.25 && y > z.y + h * 0.45) return 2;
+      return 1;
+    }
+    zAim(mx, my, fx, fy) {
+      let best = null, bd = 1e9;
+      for (let z of this.zombies) {
+        if (!z.alive || z.state === "buried" || z.state === "latched") continue;
+        let c = __ZC[z.type],
+          tx = z.x - mx,
+          ty = z.y + c.h * (c.h > 1.2 ? 0.62 : 0.5) - my,
+          along = tx * fx + ty * fy;
+        if (along < 1.5 || along > 42) continue;
+        let d = Math.hypot(tx, ty),
+          cosA = along / d;
+        if (cosA < 0.8) continue;
+        if (d < bd) { bd = d; best = [tx / d, ty / d]; }
+      }
+      return best || [fx, fy];
+    }
+    zExplode(x, y, dmg, rad) {
+      this.onEvent?.("explosion");
+      this.shake = Math.min(2, this.shake + 0.7);
+      for (let i = 0; i < 26; i++) {
+        let a = Math.random() * Math.PI, sp = 2 + Math.random() * 7;
+        this.particles.push({ x, y: y + 0.2, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color: i < 12 ? "#ffb347" : i < 18 ? "#ff6a00" : "#3a3a3a", size: 0.08 + Math.random() * 0.14, life: 0, max: 0.4 + Math.random() * 0.5, g: i < 18 ? 3 : -1 });
+      }
+      for (let z of this.zombies) {
+        if (!z.alive || z.state === "buried") continue;
+        let d = Math.hypot(z.x - x, z.y + 0.8 - y);
+        if (d > rad) continue;
+        let k = 1 - d / rad, dir = z.x >= x ? 1 : -1;
+        if (z.state === "latched") z.state = "flung";
+        this.zDamage(z, dmg * k, "missile", dir, !1, 6 * k);
+        if (z.alive && z.type !== "brute") { z.air = !0; z.state = "flung"; z.vx = dir * 6 * k; z.vy = 4 + 5 * k; z.st = 0; }
+      }
+    }
+    zDamage(z, dmg, cause, dir, head, kb) {
+      if (!z.alive) return;
+      z.hp -= dmg;
+      z.flash = 0.12;
+      if (z.hp <= 0) { this.zKill(z, cause, dir, cause === "missile" ? 14 : (kb || 1) * 2 + dmg / 60, head); return; }
+      if (z.state === "buried" || z.state === "latched" || z.air) return;
+      if (z.type === "brute" ? dmg > 140 : dmg > 25) { z.state = "stagger"; z.st = 0; z.kb = dir * (0.8 + (kb || 1) * 0.8); }
+      if (z.state === "idle") { z.state = "alert"; z.st = 0; }
+    }
+    zKill(z, cause, dir, power, head) {
+      if (!z.alive) return;
+      z.alive = !1;
+      let c = __ZC[z.type];
+      this.zombieKills++;
+      this.zombieCombo = this.zombieComboTimer > 0 ? this.zombieCombo + 1 : 1;
+      this.zombieComboTimer = 3;
+      let bonus = z.coins + (this.zombieCombo > 1 ? Math.min(5, this.zombieCombo) * 40 : 0);
+      this.runCoins += bonus;
+      this.zombieCoins += bonus;
+      this.popup(this.zombieCombo > 1 ? `x${Io(this.zombieCombo)} +${Io(bonus)}` : `+${Io(bonus)}`, z.x, z.y + c.h + 0.4, this.zombieCombo > 2 ? "#ff7a59" : "#f3e7c8");
+      this.popups[this.popups.length - 1].sm = 1;
+      let big = cause === "missile" || cause === "squash" || power > 9;
+      this.onEvent?.("zombie_kill", big ? 2 : 1);
+      this.shake = Math.min(1.5, this.shake + (big ? 0.5 : 0.25));
+      let sx = z.x, sy = z.y, h = c.h * z.rise, cv = this.chassis.getLinearVelocity();
+      this.zBleed(sx, sy + h * 0.55, big ? 44 : 22, dir, power);
+      this.zDecal(sx + dir * 0.5, big ? 1.4 : 0.85);
+      if (big) this.zDecal(sx + dir * 2, 0.6);
+      let k = z.type === "brute" ? 1.35 : 1,
+        fling = Math.min(power, 18),
+        base = { skin: z.skin, cloth: z.cloth, pants: z.pants, kind: z.type, k, facing: z.facing },
+        push = (part, oy, vx, vy, extra) =>
+          this.zombieLimbs.push(Object.assign({ part, x: sx + (Math.random() - 0.5) * 0.4, y: sy + oy, vx, vy, rot: Math.random() * 6.28, vrot: (Math.random() - 0.5) * 14, life: 0, rest: 0, bleed: 0.9 }, base, extra || {}));
+      if (big) {
+        let parts = z.type === "hound" ? ["dhead", "dbody", "dleg", "dleg", "dleg", "gib", "gib", "gib"]
+          : z.type === "crawler" ? ["head", "torso", "arm", "arm", "gib", "gib", "gib"]
+          : ["head", "torso", "arm", "arm", "leg", "leg", "gib", "gib", "gib", "gib"];
+        for (let pt of parts) {
+          let sq = cause === "squash";
+          push(pt, h * (0.3 + Math.random() * 0.5),
+            dir * fling * (0.3 + Math.random() * 0.6) * (sq ? 0.4 : 1) + cv.x * 0.25 + (Math.random() - 0.5) * 3,
+            (sq ? 2 : 3) + Math.random() * fling * (sq ? 0.25 : 0.55));
+        }
+      } else {
+        push("corpse", h * 0.45, dir * (1.5 + fling * 0.55) + (cause === "car" ? cv.x * 0.3 : 0), 1.5 + fling * 0.35,
+          { rot: 0, vrot: -dir * (3 + fling * 0.6), headless: !!head });
+        if (head && z.type !== "hound") push(z.type === "hound" ? "dhead" : "head", h * 0.9, dir * (2 + Math.random() * 3), 5 + Math.random() * 3);
+      }
+      if (this.zombieLimbs.length > 40) this.zombieLimbs.splice(0, this.zombieLimbs.length - 40);
+    }
+    zContact(z, c, cp, cv, cos, sin, rP, fP, rR, fR, mass) {
+      if (!z.alive || z.hitCooldown > 0 || z.state === "buried" || z.state === "latched") return;
+      let ch = c.h * z.rise,
+        cx = z.x, cy = z.y + ch * 0.5,
+        ddx = cx - cp.x, ddy = cy - cp.y,
+        lx = ddx * cos + ddy * sin, ly = -ddx * sin + ddy * cos,
+        hw = c.w * 0.5, hh = ch * 0.5,
+        HL = 1.75, TOP = 0.95, BOT = -0.55,
+        body = lx > -HL - hw && lx < HL + hw && ly > BOT - hh && ly < TOP + hh,
+        mr = Math.min(hw, hh) + 0.05,
+        wheel = Math.hypot(fP.x - cx, fP.y - cy) < fR + mr || Math.hypot(rP.x - cx, rP.y - cy) < rR + mr;
+      if (!body && !wheel) return;
+      let rel = cv.x - (z.vx || 0),
+        imp = Math.abs(rel) + (z.air ? Math.abs(z.vy) * 0.3 : 0),
+        dir = rel >= 0 ? 1 : -1;
+      if (z.type === "crawler" && wheel && Math.abs(cv.x) > 1.2) {
+        let w = Math.abs(fP.x - cx) < Math.abs(rP.x - cx) ? this.front : this.rear;
+        w.applyLinearImpulse(j(0, mass * 0.5), w.getPosition());
+        this.zKill(z, "squash", dir, imp + 6);
+        return;
+      }
+      if (imp >= c.kill) {
+        this.chassis.applyLinearImpulse(j(-dir * mass * Math.min(imp, 14) * c.mass, mass * c.mass * imp * 0.12), cp);
+        this.zKill(z, "car", dir, imp);
+        return;
+      }
+      z.hitCooldown = 0.35;
+      if (z.type === "brute") {
+        this.chassis.applyLinearImpulse(j(-dir * mass * 5, mass * 2), j(cp.x + dir * 1.2, cp.y + 0.4));
+        this.fuel = Math.max(0, this.fuel - c.bite);
+        this.zHurt = 0.6;
+        this.shake = Math.min(1.6, this.shake + 0.9);
+        this.onEvent?.("zombie_bite", "brute");
+        this.zDamage(z, imp * 30 + 20, "car", dir);
+        if (z.alive) { z.state = "stagger"; z.st = 0; z.kb = dir * 1.5; }
+        return;
+      }
+      if (imp > 1.6 && !z.air) {
+        this.onEvent?.("zombie_hit");
+        this.zBleed(cx, cy, 6, dir, imp);
+        this.zDamage(z, imp * 26, "car", dir);
+        if (z.alive) { z.state = "stagger"; z.st = 0; z.kb = dir * (1.5 + imp); }
+        return;
+      }
+      z.state = "latched"; z.air = !1; z.st = 0; z.biteT = 0.35; z.vx = 0; z.vy = 0;
+      z.lx = Math.max(-HL * 0.8, Math.min(HL * 0.8, lx));
+      z.ly = z.type === "crawler" ? -0.55 : z.type === "hound" ? 0.05 : -0.4;
+      z.facing = z.lx > 0 ? -1 : 1;
+      this.onEvent?.("zombie_attack", z.type);
+    }
+    zStep() {
+      let dt = Ao,
+        cp = this.chassis.getPosition(), cv = this.chassis.getLinearVelocity(), ca = this.chassis.getAngle(),
+        cos = Math.cos(ca), sin = Math.sin(ca),
+        rP = this.rear.getPosition(), fP = this.front.getPosition(),
+        rR = this.vehicle.wheelR, fR = this.vehicle.wheelRFront ?? this.vehicle.wheelR,
+        mass = this.chassis.getMass(), carSpd = Math.abs(cv.x), av = Math.abs(this.chassis.getAngularVelocity());
+      if (this.zHurt > 0) this.zHurt -= dt;
+      for (let z of this.zombies) {
+        if (!z.alive) continue;
+        let c = __ZC[z.type], dx = z.x - cp.x, adx = Math.abs(dx);
+        if (z.state !== "latched" && (dx < -40 || dx > 100)) continue;
+        z.animTime += dt; z.st += dt;
+        if (z.hitCooldown > 0) z.hitCooldown -= dt;
+        if (z.flash > 0) z.flash -= dt;
+        if (z.state === "latched") {
+          z.x = cp.x + z.lx * cos - z.ly * sin;
+          z.y = cp.y + z.lx * sin + z.ly * cos;
+          z.biteT -= dt;
+          if (z.biteT <= 0) {
+            z.biteT = 0.75 + Math.random() * 0.4;
+            this.fuel = Math.max(0, this.fuel - c.bite);
+            this.zHurt = 0.45;
+            this.shake = Math.min(1, this.shake + 0.22);
+            this.onEvent?.("zombie_bite", z.type);
+            this.zBleed(z.x, z.y + 0.4, 4, 0, 1);
+            this.chassis.applyLinearImpulse(j(0, -mass * 0.5), j(z.x, z.y));
+          }
+          if (av > 2.6 || carSpd > 11 || z.st > 7) {
+            z.state = "flung"; z.air = !0; z.st = 0;
+            z.vx = cv.x * 0.6 + (z.lx >= 0 ? 2.5 : -2.5); z.vy = Math.max(cv.y, 0) + 4;
+            this.onEvent?.("zombie_groan", z.type);
+          }
+          continue;
+        }
+        if (z.air) {
+          z.vy -= 18 * dt; z.x += z.vx * dt; z.y += z.vy * dt;
+          if (z.state === "flung") z.spin += (z.vx >= 0 ? -7 : 7) * dt;
+          let gy = this.height(z.x);
+          if (z.y <= gy) {
+            let impact = -z.vy;
+            z.y = gy; z.air = !1; z.vy = 0; z.spin = 0;
+            if (z.state === "flung" && impact > 6.5) {
+              this.zDamage(z, impact * 15, "fall", z.vx >= 0 ? 1 : -1, !1, 2);
+              if (!z.alive) continue;
+            }
+            z.state = z.state === "leap" ? "chase" : "stagger"; z.st = 0; z.kb = z.vx * 0.3;
+          }
+        } else {
+          let speed = 0;
+          if (z.state === "buried") {
+            if (adx < 26) { z.state = "rising"; z.st = 0; this.onEvent?.("zombie_groan", z.type); }
+          } else if (z.state === "rising") {
+            z.rise = Math.min(1, z.st / 1.6);
+            if (Math.random() < 0.3) this.particles.push({ x: z.x + (Math.random() - 0.5) * 0.8, y: z.y + 0.05, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, color: "#4a3a2a", size: 0.04 + Math.random() * 0.05, life: 0, max: 0.6, g: 12 });
+            if (z.st > 1.6) { z.rise = 1; z.state = "alert"; z.st = 0; }
+          } else if (z.state === "idle") {
+            speed = c.spd * 0.3 * Math.abs(z.wander);
+            if (z.wander) z.facing = z.wander > 0 ? 1 : -1;
+            if (adx < c.notice) { z.state = "alert"; z.st = 0; z.facing = dx > 0 ? -1 : 1; if (Math.random() < 0.7) this.onEvent?.("zombie_groan", z.type); }
+          } else if (z.state === "alert") {
+            z.facing = dx > 0 ? -1 : 1;
+            if (z.st > (z.type === "hound" ? 0.35 : 0.6)) { z.state = "chase"; z.st = 0; }
+          } else if (z.state === "chase") {
+            z.facing = dx > 0 ? -1 : 1;
+            speed = c.spd;
+            if (z.type === "brute" && adx < 15) speed = c.charge;
+            if (z.type === "walker") speed *= 0.8 + 0.35 * Math.sin(z.animTime * 1.3 + z.seed * 6);
+            if (c.leap && adx < c.leap && adx > 1.8 && Math.abs(z.y - cp.y) < 3 && z.st > 0.6 && carSpd < 9) {
+              z.state = "leap"; z.air = !0; z.st = 0;
+              z.vx = Math.max(-11, Math.min(11, (cp.x + cv.x * 0.4 - z.x) / 0.55));
+              z.vy = 5.2 + Math.random();
+              this.onEvent?.("zombie_attack", z.type);
+            }
+            if (adx > 70) z.state = "idle";
+          }
+          if (!z.air) {
+            if (z.state === "stagger") {
+              z.vx = z.kb; z.kb *= 0.9;
+              if (z.st > 0.5) { z.state = "chase"; z.st = 0; }
+            } else {
+              let slope = (this.height(z.x + z.facing * 0.3) - this.height(z.x)) / 0.3;
+              z.vx = z.facing * speed * Math.max(0.35, 1 - slope * 0.8);
+            }
+            z.x += z.vx * dt;
+            z.y = this.height(z.x);
+          }
+          z.groanCooldown -= dt;
+          if (z.groanCooldown <= 0 && adx < 28 && z.state !== "buried") { z.groanCooldown = 3 + Math.random() * 5; this.onEvent?.("zombie_groan", z.type); }
+        }
+        this.zContact(z, c, cp, cv, cos, sin, rP, fP, rR, fR, mass);
+      }
+      let pX = cp.x;
+      for (let l of this.zombieLimbs) {
+        l.life += dt;
+        if (l.rest) continue;
+        l.vy -= 18 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.rot += l.vrot * dt;
+        if (l.bleed > 0) { l.bleed -= dt; if (Math.random() < 0.35) this.particles.push({ x: l.x, y: l.y, vx: (Math.random() - 0.5), vy: 0, color: "#6b0505", size: 0.03 + Math.random() * 0.03, life: 0, max: 0.6, g: 15 }); }
+        let gy = this.height(l.x) + (l.part === "corpse" ? 0.16 * l.k : l.part === "torso" || l.part === "dbody" ? 0.12 : 0.06);
+        if (l.y < gy) {
+          if (Math.abs(l.vy) > 3 && l.bleed > 0) this.zDecal(l.x, 0.3 + Math.random() * 0.3);
+          l.y = gy; l.vy = -l.vy * 0.25; l.vx *= 0.5; l.vrot *= 0.45;
+          if (Math.abs(l.vy) < 0.9 && Math.abs(l.vx) < 0.6) {
+            l.rest = 1; l.vx = l.vy = l.vrot = 0;
+            let sa = Math.atan2(this.height(l.x + 0.5) - this.height(l.x - 0.5), 1);
+            if (l.part === "corpse" || l.part === "dbody") l.rot = sa + (Math.cos(l.rot) < 0 ? Math.PI : 0);
+            else if (l.part === "leg" || l.part === "arm" || l.part === "dleg" || l.part === "torso") l.rot = sa + (Math.sin(l.rot) < 0 ? -Math.PI / 2 : Math.PI / 2);
+          }
+        }
+      }
+      this.zombieLimbs = this.zombieLimbs.filter((l) => l.life < 10 && l.x > pX - 45);
     }
     snap(e) {
       let t = [this.chassis, this.rear, this.front];
@@ -11303,27 +11624,13 @@ var Fo = class {
         e < t - 2 && (this.world.destroyBody(n), this.chunks.delete(e));
       if (this.zombieMode) {
         let pX = this.chassis.getPosition().x;
-        while (this.nextZombieX < pX + 95) {
-          let zx = this.nextZombieX;
-          let zy = this.height(zx);
-          let rngVal = Math.random();
-          let zType = zx > 110 && rngVal < 0.2 ? "brute" : rngVal < 0.45 ? "mutant" : rngVal < 0.72 ? "crawler" : "walker";
-          let baseHp = zType === "brute" ? 320 : zType === "mutant" ? 160 : zType === "crawler" ? 80 : 120;
-          let baseCoins = zType === "brute" ? 400 : zType === "mutant" ? 220 : zType === "crawler" ? 120 : 150;
-          this.zombies.push({
-            x: zx,
-            y: zy,
-            type: zType,
-            hp: baseHp,
-            maxHp: baseHp,
-            coins: baseCoins,
-            alive: !0,
-            facing: -1,
-            animTime: Math.random() * 10,
-            groanCooldown: 2 + Math.random() * 3,
-            hitCooldown: 0,
-          });
-          this.nextZombieX += 8 + Math.random() * 15;
+        let zAlive = 0;
+        for (let z of this.zombies) if (z.alive) zAlive++;
+        while (this.nextZombieX < pX + 90 && zAlive < 10) {
+          let zEnd = this.zSpawnGroup(Math.max(this.nextZombieX, 60));
+          let zTier = Math.min(1, pX / 1500);
+          this.nextZombieX = zEnd + (55 + Math.random() * 55) * (1 - zTier * 0.35);
+          zAlive += 3;
         }
 
         if (this.zombieComboTimer > 0) {
@@ -11331,21 +11638,6 @@ var Fo = class {
           if (this.zombieComboTimer <= 0) this.zombieCombo = 0;
         }
 
-        for (let limb of this.zombieLimbs) {
-          limb.x += limb.vx * Ao;
-          limb.y += limb.vy * Ao;
-          limb.vy -= 18 * Ao;
-          limb.rot += limb.vrot * Ao;
-          limb.life += Ao;
-          let groundY = this.height(limb.x);
-          if (limb.y < groundY + 0.15) {
-            limb.y = groundY + 0.15;
-            limb.vy = -limb.vy * 0.35;
-            limb.vx *= 0.65;
-            limb.vrot *= 0.5;
-          }
-        }
-        this.zombieLimbs = this.zombieLimbs.filter((l) => l.life < 4.5 && l.x > pX - 50);
         this.bloodSplats = this.bloodSplats.filter((b) => b.x > pX - 60);
 
         // WEAPON SHOOTING LOGIC
@@ -11371,13 +11663,14 @@ var Fo = class {
           // Roof mount origin
           let mountX = cPos.x + fwdX * 0.2 + upX * 0.85;
           let mountY = cPos.y + fwdY * 0.2 + upY * 0.85;
+          let [aimX, aimY] = this.zAim(mountX, mountY, fwdX, fwdY);
 
           if (wpType === "missile") {
             this.projectiles.push({
               x: mountX,
               y: mountY,
-              vx: cVel.x + fwdX * 48,
-              vy: cVel.y + fwdY * 48,
+              vx: cVel.x + aimX * 48,
+              vy: cVel.y + aimY * 48,
               damage: 260 * dmgMultiplier,
               type: "missile",
               blastRadius: 4.8 * (1 + (wpLvl.impact - 1) * 0.1),
@@ -11390,8 +11683,8 @@ var Fo = class {
             this.projectiles.push({
               x: mountX,
               y: mountY,
-              vx: cVel.x + fwdX * 72,
-              vy: cVel.y + fwdY * 72,
+              vx: cVel.x + aimX * 72,
+              vy: cVel.y + aimY * 72,
               damage: 105 * dmgMultiplier,
               type: "plasma",
               life: 2.5,
@@ -11403,8 +11696,8 @@ var Fo = class {
             this.projectiles.push({
               x: mountX,
               y: mountY,
-              vx: cVel.x + fwdX * 85,
-              vy: cVel.y + fwdY * 85,
+              vx: cVel.x + aimX * 85,
+              vy: cVel.y + aimY * 85,
               damage: 155 * dmgMultiplier,
               type: "heavy_bullet",
               life: 2.8,
@@ -11417,8 +11710,8 @@ var Fo = class {
             this.projectiles.push({
               x: mountX,
               y: mountY,
-              vx: cVel.x + fwdX * 76 + (Math.random() - 0.5) * 3,
-              vy: cVel.y + fwdY * 76 + (Math.random() - 0.5) * 3,
+              vx: cVel.x + aimX * 76 + (Math.random() - 0.5) * 3,
+              vy: cVel.y + aimY * 76 + (Math.random() - 0.5) * 3,
               damage: 48 * dmgMultiplier,
               type: "bullet",
               life: 2.2,
@@ -11469,191 +11762,27 @@ var Fo = class {
           p.life -= Ao;
           let gY = this.height(p.x);
 
-          // Terrain hit
           if (p.y <= gY + 0.1) {
             p.life = 0;
-            if (p.type === "missile") {
-              this.onEvent?.("explosion");
-              this.shake = Math.min(2.0, this.shake + 0.6);
-              // AoE damage
-              for (let z of this.zombies) {
-                if (!z.alive) continue;
-                let dExpl = Math.hypot(z.x - p.x, z.y - p.y);
-                if (dExpl <= p.blastRadius) {
-                  let blastDmg = p.damage * (1 - dExpl / p.blastRadius);
-                  z.hp -= blastDmg;
-                  z.hitCooldown = 0.2;
-                }
-              }
-            }
+            if (p.type === "missile") this.zExplode(p.x, gY + 0.1, p.damage, p.blastRadius);
+            else this.particles.push({ x: p.x, y: gY + 0.05, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 2, color: "#6b5a45", size: 0.05, life: 0, max: 0.5, g: 12 });
           }
-
-          // Zombie direct hit test
           for (let z of this.zombies) {
-            if (!z.alive || p.life <= 0) continue;
-            let zH = z.type === "brute" ? 2.2 : z.type === "crawler" ? 0.75 : 1.6;
-            let zW = z.type === "brute" ? 1.1 : 0.65;
-            let dZ = Math.hypot(p.x - z.x, p.y - (z.y + zH * 0.5));
-            if (dZ < zW + 0.3) {
-              p.life = 0;
-              z.hp -= p.damage;
-              z.hitCooldown = 0.15;
-              this.onEvent?.("zombie_hit");
-              this.shake = Math.min(1.5, this.shake + 0.2);
-
-              if (p.type === "missile") {
-                this.onEvent?.("explosion");
-                for (let otherZ of this.zombies) {
-                  if (!otherZ.alive) continue;
-                  let dExp = Math.hypot(otherZ.x - p.x, otherZ.y - p.y);
-                  if (dExp <= p.blastRadius) {
-                    otherZ.hp -= p.damage * (1 - dExp / p.blastRadius);
-                    otherZ.hitCooldown = 0.2;
-                  }
-                }
-              }
-              break;
-            }
+            if (!z.alive || p.life <= 0 || z.state === "buried") continue;
+            let zh = this.zHitTest(z, p.x, p.y);
+            if (!zh) continue;
+            p.life = 0;
+            let pDir = p.vx >= 0 ? 1 : -1;
+            this.zBleed(p.x, p.y, p.type === "bullet" ? 5 : 9, pDir, 2);
+            this.onEvent?.("zombie_hit");
+            if (p.type === "missile") this.zExplode(p.x, p.y, p.damage, p.blastRadius);
+            else this.zDamage(z, p.damage * (zh === 2 ? 2.4 : 1), p.type === "plasma" ? "plasma" : "bullet", pDir, zh === 2, p.type === "heavy_bullet" ? 2.2 : 1);
+            break;
           }
         }
         this.projectiles = this.projectiles.filter((p) => p.life > 0 && p.x < pX + 110);
 
-        let carPos = this.chassis.getPosition(),
-          carVel = this.chassis.getLinearVelocity(),
-          carSpeed = carVel.length(),
-          rPos = this.rear.getPosition(),
-          fPos = this.front.getPosition(),
-          rR = this.vehicle.wheelR,
-          fR = this.vehicle.wheelRFront ?? this.vehicle.wheelR;
-
-        for (let z of this.zombies) {
-          if (!z.alive) continue;
-          let distToCar = z.x - carPos.x;
-          if (distToCar < -30 || distToCar > 110) continue;
-
-          z.animTime += Ao;
-          if (Math.abs(distToCar) < 45) {
-            z.facing = distToCar > 0 ? -1 : 1;
-            let walkSpd = z.type === "crawler" ? 2.6 : z.type === "brute" ? 0.9 : 1.35;
-            z.x += z.facing * walkSpd * Ao;
-            z.y = this.height(z.x);
-
-            z.groanCooldown -= Ao;
-            if (z.groanCooldown <= 0 && Math.abs(distToCar) < 26) {
-              z.groanCooldown = 4 + Math.random() * 4;
-              this.onEvent?.("zombie_groan");
-            }
-          }
-
-          let zW = z.type === "brute" ? 1.1 : 0.65;
-          let zH = z.type === "brute" ? 2.2 : z.type === "crawler" ? 0.75 : 1.6;
-          let hit = !1;
-          let dFront = Math.hypot(fPos.x - z.x, fPos.y - (z.y + zH * 0.35));
-          let dRear = Math.hypot(rPos.x - z.x, rPos.y - (z.y + zH * 0.35));
-          let dBody = Math.hypot(carPos.x - z.x, carPos.y - (z.y + zH * 0.5));
-
-          if (dFront < fR + zW * 0.55 || dRear < rR + zW * 0.55 || dBody < 2.1) {
-            hit = !0;
-          }
-
-          if (hit && z.hitCooldown <= 0) {
-            z.hitCooldown = 0.2;
-            let impactSpeed = Math.max(carSpeed, Math.abs(carVel.x));
-            let damage = Math.max(40, impactSpeed * (z.type === "brute" ? 25 : 55));
-            z.hp -= damage;
-
-            this.shake = Math.min(1.4, this.shake + 0.32 + impactSpeed * 0.035);
-            this.onEvent?.("zombie_hit");
-
-            if (z.hp <= 0 || impactSpeed > 2.8) {
-              z.alive = !1;
-              this.zombieKills++;
-              if (this.zombieComboTimer > 0) {
-                this.zombieCombo++;
-              } else {
-                this.zombieCombo = 1;
-              }
-              this.zombieComboTimer = 2.4;
-              let comboMult = Math.min(5, this.zombieCombo);
-              let bonus = z.coins + (comboMult > 1 ? comboMult * 60 : 0);
-              this.runCoins += bonus;
-              this.zombieCoins += bonus;
-
-              let popupText =
-                this.zombieCombo > 1
-                  ? `🔥 کومبو x${this.zombieCombo}! +${Io(bonus)}`
-                  : z.type === "brute"
-                  ? `🧟 غول متلاشی شد! +${Io(bonus)}`
-                  : `💀 له شد! +${Io(bonus)}`;
-              this.popup(
-                popupText,
-                z.x,
-                z.y + zH + 0.5,
-                this.zombieCombo > 2 ? "#ff2a2a" : z.type === "brute" ? "#ff9900" : "#44ff44",
-              );
-
-              for (let s = 0; s < 3; s++) {
-                this.bloodSplats.push({
-                  x: z.x + (Math.random() - 0.5) * 1.6,
-                  y: this.height(z.x),
-                  rad: 0.4 + Math.random() * 0.5,
-                  color: Math.random() < 0.7 ? "#8a0a0a" : "#520606",
-                });
-              }
-
-              let pCount = z.type === "brute" ? 40 : 28;
-              let bColors = ["#b30000", "#800000", "#ff1a1a", "#4d7c0f", "#365314", "#ffffff", "#e2e8f0"];
-              for (let p = 0; p < pCount; p++) {
-                let pCol = bColors[Math.floor(Math.random() * bColors.length)];
-                let ang = Math.random() * Math.PI * 2;
-                let pSpd = (Math.random() * 6 + 3) * (1 + impactSpeed * 0.08);
-                this.particles.push({
-                  x: z.x + (Math.random() - 0.5) * 0.4,
-                  y: z.y + Math.random() * zH,
-                  vx: Math.cos(ang) * pSpd + carVel.x * 0.4,
-                  vy: Math.sin(ang) * pSpd * 0.7 + 3,
-                  color: pCol,
-                  size: 0.06 + Math.random() * 0.12,
-                  life: 0,
-                  max: 0.8 + Math.random() * 0.6,
-                });
-              }
-
-              let limbDefs = [
-                { type: "head", w: 0.35, h: 0.35, col: "#5a7d48" },
-                { type: "torso", w: 0.5, h: 0.5, col: "#3a3344" },
-                { type: "arm", w: 0.15, h: 0.4, col: "#5a7d48" },
-                { type: "arm", w: 0.15, h: 0.4, col: "#5a7d48" },
-                { type: "leg", w: 0.18, h: 0.5, col: "#252030" },
-                { type: "leg", w: 0.18, h: 0.5, col: "#252030" },
-              ];
-              if (z.type === "brute") {
-                limbDefs.push({ type: "spikes", w: 0.4, h: 0.4, col: "#888888" });
-              }
-              for (let ld of limbDefs) {
-                let lAng = Math.random() * Math.PI * 0.8 + 0.1;
-                let lSpd = Math.random() * 7 + 4 + impactSpeed * 0.35;
-                this.zombieLimbs.push({
-                  x: z.x,
-                  y: z.y + zH * 0.5,
-                  vx: Math.cos(lAng) * lSpd * (carVel.x >= 0 ? 1 : -1) + carVel.x * 0.3,
-                  vy: Math.sin(lAng) * lSpd + 2.5,
-                  rot: Math.random() * Math.PI * 2,
-                  vrot: (Math.random() - 0.5) * 16,
-                  life: 0,
-                  type: ld.type,
-                  w: ld.w * (z.type === "brute" ? 1.4 : 1),
-                  h: ld.h * (z.type === "brute" ? 1.4 : 1),
-                  color: ld.col,
-                });
-              }
-            } else {
-              let pushDir = z.facing;
-              this.chassis.applyLinearImpulse(j(pushDir * 2, 0), carPos);
-              z.x += -pushDir * 0.4;
-            }
-          }
-        }
+        this.zStep();
         this.zombies = this.zombies.filter((z) => z.alive || z.x > pX - 45);
       }
 
@@ -11909,12 +12038,11 @@ var Fo = class {
           color: `#9a9a9a`,
         });
       }
-      for (let e of this.particles)
-        ((e.life += Ao),
-          (e.x += e.vx * Ao),
-          (e.y += e.vy * Ao),
-          (e.vy -= 2 * Ao));
-      this.particles = this.particles.filter((e) => e.life < e.max).slice(-120);
+      for (let e of this.particles) {
+        e.life += Ao; e.x += e.vx * Ao; e.y += e.vy * Ao; e.vy -= (e.g ?? 2) * Ao;
+        if (e.g > 0) { let gy = this.height(e.x); if (e.y < gy) { e.y = gy; e.vx *= 0.2; e.vy = 0; if (e.life < e.max - 0.25) e.life = e.max - 0.25; } }
+      }
+      this.particles = this.particles.filter((e) => e.life < e.max).slice(-260);
       for (let e of this.popups) ((e.age += Ao), (e.y += Ao * 1.2));
       this.popups = this.popups.filter((e) => e.age < 1.6);
     }
@@ -12994,6 +13122,327 @@ function ss(e, t, n, r, i, a, o, s) {
       e.fill());
   }
 }
+function __zShade(hex, k) {
+  let n = parseInt(hex.slice(1), 16),
+    r = Math.min(255, Math.max(0, ((n >> 16) & 255) * k)) | 0,
+    g = Math.min(255, Math.max(0, ((n >> 8) & 255) * k)) | 0,
+    b = Math.min(255, Math.max(0, (n & 255) * k)) | 0;
+  return `rgb(${r},${g},${b})`;
+}
+function __zSeg(e, x, y, a1, l1, a2, l2, w1, w2, col) {
+  let kx = x + Math.sin(a1) * l1, ky = y + Math.cos(a1) * l1,
+    b = a1 + a2, ex = kx + Math.sin(b) * l2, ey = ky + Math.cos(b) * l2;
+  e.strokeStyle = "#151311";
+  e.lineWidth = w1 + 0.045;
+  e.beginPath(); e.moveTo(x, y); e.lineTo(kx, ky); e.lineTo(ex, ey); e.stroke();
+  e.strokeStyle = col;
+  e.lineWidth = w1;
+  e.beginPath(); e.moveTo(x, y); e.lineTo(kx, ky); e.stroke();
+  e.lineWidth = w2;
+  e.beginPath(); e.moveTo(kx, ky); e.lineTo(ex, ey); e.stroke();
+  return [ex, ey];
+}
+function __zHead(e, x, y, r, tilt, skin, jaw, headless) {
+  e.save();
+  e.translate(x, y);
+  e.rotate(tilt);
+  if (headless) {
+    e.fillStyle = "#5a0606"; e.beginPath(); e.ellipse(0, r * 0.6, r * 0.55, r * 0.3, 0, 0, 6.29); e.fill();
+    e.fillStyle = "#d9cdb8"; e.fillRect(-r * 0.12, r * 0.25, r * 0.24, r * 0.35);
+    e.restore(); return;
+  }
+  e.fillStyle = "#151311";
+  e.beginPath(); e.ellipse(0, 0, r + 0.022, r * 1.12 + 0.022, 0, 0, 6.29); e.fill();
+  let gr = e.createRadialGradient(r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.2);
+  gr.addColorStop(0, __zShade(skin, 1.15)); gr.addColorStop(1, __zShade(skin, 0.62));
+  e.fillStyle = gr;
+  e.beginPath(); e.ellipse(0, 0, r, r * 1.12, 0, 0, 6.29); e.fill();
+  e.fillStyle = "rgba(25,20,18,0.85)";
+  e.beginPath(); e.arc(-r * 0.2, -r * 0.95, r * 0.45, 3.4, 5.6); e.fill();
+  e.beginPath(); e.arc(r * 0.35, -r * 0.8, r * 0.3, 3.8, 6.0); e.fill();
+  e.fillStyle = "#1c1412";
+  e.beginPath(); e.ellipse(r * 0.48, -r * 0.18, r * 0.24, r * 0.2, 0, 0, 6.29); e.fill();
+  e.fillStyle = "#d8d4c4";
+  e.beginPath(); e.arc(r * 0.52, -r * 0.18, r * 0.09, 0, 6.29); e.fill();
+  e.fillStyle = "#2a0c0a";
+  e.beginPath(); e.ellipse(r * 0.55, r * 0.45 + jaw * r * 0.2, r * 0.3, r * 0.12 + jaw * r * 0.25, 0, 0, 6.29); e.fill();
+  e.fillStyle = "#cfc6b0";
+  e.fillRect(r * 0.35, r * 0.36, r * 0.38, r * 0.07);
+  e.fillStyle = "rgba(110,8,8,0.8)";
+  e.beginPath(); e.moveTo(r * 0.3, r * 0.5); e.lineTo(r * 0.85, r * 0.55); e.lineTo(r * 0.55, r * 1.0 + jaw * r * 0.3); e.closePath(); e.fill();
+  e.fillStyle = "rgba(90,30,25,0.6)";
+  e.beginPath(); e.ellipse(-r * 0.35, r * 0.1, r * 0.22, r * 0.14, 0.6, 0, 6.29); e.fill();
+  e.restore();
+}
+function __zTorso(e, hx, hy, sx, sy, wH, wS, cloth, seed) {
+  let ang = Math.atan2(sx - hx, -(sy - hy)), c = Math.cos(ang), s = Math.sin(ang),
+    L = Math.hypot(sx - hx, sy - hy), ux = (sx - hx) / L, uy = (sy - hy) / L;
+  let P = (t, w) => [hx + (sx - hx) * t + c * w, hy + (sy - hy) * t + s * w];
+  let path = () => {
+    e.beginPath();
+    let p0 = P(0, -wH); e.moveTo(p0[0], p0[1]);
+    for (let i = 0; i <= 5; i++) { let w = -wH + (2 * wH * i) / 5, q = P(i % 2 ? -0.05 : 0.02, w); e.lineTo(q[0], q[1]); }
+    let m1 = P(0.55, wS * 0.92); e.lineTo(m1[0], m1[1]);
+    let s1 = P(0.92, wS), top = P(1.12, 0), s2 = P(0.92, -wS);
+    e.quadraticCurveTo(P(1.05, wS)[0], P(1.05, wS)[1], top[0], top[1]);
+    e.quadraticCurveTo(P(1.05, -wS)[0], P(1.05, -wS)[1], s2[0], s2[1]);
+    let m2 = P(0.55, -wS * 0.88); e.lineTo(m2[0], m2[1]);
+    e.closePath();
+  };
+  path();
+  e.lineWidth = 0.05; e.lineJoin = "round"; e.strokeStyle = "#151311"; e.stroke();
+  let gr = e.createLinearGradient(hx - c * wS, hy - s * wS, hx + c * wS, hy + s * wS);
+  gr.addColorStop(0, __zShade(cloth, 0.62)); gr.addColorStop(0.55, __zShade(cloth, 1.1)); gr.addColorStop(1, __zShade(cloth, 0.8));
+  e.fillStyle = gr; e.fill();
+  e.save(); path(); e.clip();
+  e.fillStyle = "rgba(95,8,8,0.7)";
+  let bs = P(0.5 + ((seed * 3) % 0.3), wS * 0.3);
+  e.beginPath(); e.ellipse(bs[0], bs[1], wS * 0.5, wS * 0.75, ang, 0, 6.29); e.fill();
+  e.beginPath(); e.ellipse(bs[0] - ux * 0.12, bs[1] - uy * 0.12 + 0.08, wS * 0.12, wS * 0.5, ang, 0, 6.29); e.fill();
+  e.strokeStyle = "rgba(15,12,10,0.55)"; e.lineWidth = 0.018;
+  for (let i = 0; i < 3; i++) { let t = 0.25 + ((seed * 7 + i * 0.29) % 0.55), q1 = P(t, -wS * 0.7), q2 = P(t + 0.07, -wS * 0.2); e.beginPath(); e.moveTo(q1[0], q1[1]); e.lineTo(q2[0], q2[1]); e.stroke(); }
+  e.fillStyle = "rgba(0,0,0,0.25)";
+  let sh = P(0.5, -wS * 0.8); e.beginPath(); e.ellipse(sh[0], sh[1], wS * 0.35, L * 0.6, ang, 0, 6.29); e.fill();
+  e.restore();
+}
+function __zHuman(e, z, k, pose) {
+  let ph = z.animTime * (z.type === "runner" ? 9.5 : z.type === "brute" ? (z.vx && Math.abs(z.vx) > 3 ? 7 : 3.2) : 4) + z.seed * 10,
+    moving = Math.abs(z.vx) > 0.08,
+    st = z.state, brute = z.type === "brute", runner = z.type === "runner",
+    skin = z.flash > 0 ? "#e9dcd2" : z.skin,
+    cloth = brute ? "#6e5236" : z.cloth,
+    pants = brute ? "#4b3a2a" : z.pants,
+    hipY = -0.95 * k,
+    lean = brute ? 0.42 : runner ? 0.5 : 0.22 + Math.sin(z.seed * 9) * 0.08,
+    legA = moving ? (runner || (brute && Math.abs(z.vx) > 3) ? 0.8 : 0.42) : 0.04,
+    sway = Math.sin(ph * 0.5) * 0.05;
+  if (st === "stagger") lean = -0.35 + Math.sin(z.st * 20) * 0.08;
+  if (st === "alert") lean = 0.1;
+  if (st === "leap") lean = 0.9;
+  if (pose === "cling") lean = 0.75;
+  let bob = moving ? Math.abs(Math.cos(ph)) * 0.05 * k : Math.sin(ph * 0.4) * 0.01;
+  hipY -= bob;
+  let shL = 0.6 * k, sx = Math.sin(lean + sway) * shL, sy = hipY - Math.cos(lean + sway) * shL,
+    thigh = 0.47 * k, shin = 0.47 * k, lw = (brute ? 0.21 : 0.15) * k,
+    ua = (brute ? 0.36 : 0.32) * k, fa = (brute ? 0.36 : 0.31) * k, aw = (brute ? 0.15 : 0.105) * k;
+  let legs = (back) => {
+    let p = ph + (back ? Math.PI : 0), a = Math.sin(p) * legA, kn = Math.max(0, -Math.cos(p)) * (legA * 1.4 + 0.1);
+    if (st === "leap") { a = back ? -0.6 : 0.9; kn = back ? 0.3 : 1.4; }
+    if (pose === "cling") { a = back ? -0.9 : -0.4; kn = 0.6; }
+    if (z.type === "walker" && back && moving) { a *= 0.5; kn = 0.15; }
+    let ft = __zSeg(e, 0, hipY, a, thigh, -kn, shin, lw, lw * 0.85, back ? __zShade(pants, 0.7) : pants);
+    e.fillStyle = "#1b1714"; e.beginPath(); e.ellipse(ft[0] + 0.06 * k, ft[1] + 0.01, 0.12 * k, 0.05 * k, 0, 0, 6.29); e.fill();
+  };
+  let arms = (back) => {
+    let a1, a2;
+    if (runner && st === "chase") { a1 = Math.sin(ph + (back ? 0 : Math.PI)) * 1.0 + 0.3; a2 = 1.3; }
+    else if (brute) { a1 = 0.35 + Math.sin(ph + (back ? 0 : Math.PI)) * 0.35; a2 = 0.25; }
+    else { a1 = 1.4 + Math.sin(ph * 0.7 + (back ? 1.3 : 0)) * 0.12 - lean * 0.3; a2 = 0.2 + (back ? 0.15 : 0); }
+    if (st === "leap") { a1 = 1.9 + (back ? 0.2 : 0); a2 = 0.3; }
+    if (pose === "cling") { a1 = 0.9 + (back ? 0.25 : 0) + Math.sin(z.animTime * 9 + (back ? 1 : 0)) * 0.25; a2 = 0.5; }
+    if (st === "stagger") { a1 = -0.4 + (back ? 0.5 : 0); a2 = 0.6; }
+    let end = __zSeg(e, sx, sy + 0.05 * k, a1 + lean, ua, a2, fa, aw, aw * 0.85, back ? __zShade(skin, 0.68) : skin);
+    e.fillStyle = "#151311"; e.beginPath(); e.arc(end[0], end[1], aw * (brute ? 0.85 : 0.8), 0, 6.29); e.fill();
+    e.fillStyle = back ? __zShade(skin, 0.6) : skin; e.beginPath(); e.arc(end[0], end[1], aw * (brute ? 0.7 : 0.62), 0, 6.29); e.fill();
+  };
+  e.lineCap = "round";
+  legs(!0); arms(!0);
+  __zTorso(e, 0, hipY, sx, sy, (brute ? 0.26 : 0.15) * k, (brute ? 0.36 : 0.19) * k, cloth, z.seed);
+  if (brute) {
+    e.fillStyle = "#d8cfbd";
+    for (let i = 0; i < 4; i++) {
+      let t = 0.35 + i * 0.17, bx = sx * t - Math.cos(lean) * 0.33 * k, by = hipY + (sy - hipY) * t - Math.sin(lean) * 0.33 * k;
+      e.beginPath(); e.moveTo(bx, by - 0.05); e.lineTo(bx - 0.2 * k * Math.cos(lean - 0.6), by - 0.2 * k * Math.sin(0.9 - lean)); e.lineTo(bx + 0.04, by + 0.05); e.closePath(); e.fill();
+    }
+  }
+  let hr = (brute ? 0.13 : 0.125) * k,
+    hx = sx + Math.sin(lean + 0.35) * (brute ? 0.12 : 0.2) * k,
+    hy = sy - Math.cos(lean + 0.35) * (brute ? 0.12 : 0.2) * k,
+    jaw = st === "chase" || st === "latched" || pose === "cling" ? 0.5 + 0.5 * Math.sin(z.animTime * 14) : 0.25;
+  e.strokeStyle = "#151311"; e.lineWidth = 0.1 * k; e.beginPath(); e.moveTo(sx, sy); e.lineTo(hx, hy); e.stroke();
+  e.strokeStyle = __zShade(skin, 0.75); e.lineWidth = 0.065 * k; e.beginPath(); e.moveTo(sx, sy); e.lineTo(hx, hy); e.stroke();
+  __zHead(e, hx, hy, hr, lean * 0.6 + Math.sin(ph * 0.5 + z.seed) * 0.12 + (st === "stagger" ? -0.5 : 0), skin, jaw, !1);
+  legs(!1); arms(!1);
+}
+function __zCrawler(e, z) {
+  let ph = z.animTime * (Math.abs(z.vx) > 0.05 ? 5 : 1.2) + z.seed * 10,
+    skin = z.flash > 0 ? "#e9dcd2" : z.skin, lift = 0.22 + Math.sin(ph) * 0.03;
+  e.lineCap = "round";
+  e.fillStyle = "rgba(90,6,6,0.7)";
+  e.beginPath(); e.ellipse(-0.85, -0.02, 0.45, 0.05, 0, 0, 6.29); e.fill();
+  __zSeg(e, 0.05, -lift - 0.06, -1.0 + Math.sin(ph + 1) * 0.15, 0.32, -0.6, 0.3, 0.085, 0.075, __zShade(skin, 0.65));
+  e.strokeStyle = "#151311"; e.lineWidth = 0.16; e.beginPath(); e.moveTo(-0.62, -0.1); e.lineTo(-0.85, -0.06); e.stroke();
+  e.strokeStyle = __zShade(z.pants, 0.9); e.lineWidth = 0.12; e.beginPath(); e.moveTo(-0.62, -0.1); e.lineTo(-0.85, -0.06); e.stroke();
+  e.fillStyle = "#6a0808"; e.beginPath(); e.ellipse(-0.9, -0.06, 0.06, 0.07, 0, 0, 6.29); e.fill();
+  e.fillStyle = "#cbbfa8"; e.fillRect(-0.98, -0.075, 0.1, 0.03);
+  __zTorso(e, -0.55, -0.12, 0.12, -lift - 0.05, 0.13, 0.17, z.cloth, z.seed);
+  __zHead(e, 0.32, -lift - 0.17, 0.145, 0.5 + Math.sin(ph * 0.5) * 0.1, skin, 0.5 + 0.5 * Math.sin(z.animTime * 9), !1);
+  let reach = Math.sin(ph);
+  __zSeg(e, 0.1, -lift - 0.04, 1.2 + reach * 0.5, 0.33, 0.9 - reach * 0.4, 0.31, 0.095, 0.08, skin);
+}
+function __zHound(e, z) {
+  let moving = Math.abs(z.vx) > 0.1 || z.air,
+    ph = z.animTime * (moving ? (Math.abs(z.vx) > 3 ? 12 : 6) : 1.5) + z.seed * 10,
+    fur = z.flash > 0 ? "#8a7a70" : "#2e2824", flesh = "#7d2f28",
+    bob = moving ? Math.sin(ph * 2) * 0.03 : 0, leap = z.state === "leap" || z.state === "latched";
+  let sh = [0.38, -0.6 + bob], hp = [-0.42, -0.58 - bob];
+  e.lineCap = "round";
+  let leg = (x, y, p, front, back) => {
+    let a = moving ? Math.sin(p) * 0.7 : 0.05, kn = front ? -Math.max(0, Math.cos(p)) * 0.9 : Math.max(0, Math.cos(p)) * 0.9 + 0.3;
+    if (leap) { a = front ? 1.3 : -1.2; kn = front ? -0.3 : 0.2; }
+    __zSeg(e, x, y, a, 0.3, kn, 0.3, 0.075, 0.05, back ? "#1c1714" : fur);
+  };
+  leg(hp[0], hp[1], ph + 0.6, !1, !0); leg(sh[0], sh[1], ph + Math.PI + 0.6, !0, !0);
+  e.fillStyle = "#151311";
+  e.beginPath();
+  e.moveTo(hp[0] - 0.12, hp[1] - 0.1);
+  e.quadraticCurveTo(-0.05, hp[1] - 0.22, sh[0] + 0.12, sh[1] - 0.14);
+  e.lineTo(sh[0] + 0.14, sh[1] + 0.16);
+  e.quadraticCurveTo(0.0, -0.36, hp[0] - 0.02, hp[1] + 0.14);
+  e.closePath();
+  e.lineWidth = 0.05; e.strokeStyle = "#151311"; e.stroke();
+  let gr = e.createLinearGradient(0, -0.8, 0, -0.35);
+  gr.addColorStop(0, "#4a3f37"); gr.addColorStop(1, fur);
+  e.fillStyle = gr; e.fill();
+  e.fillStyle = flesh;
+  e.beginPath(); e.ellipse(0.02, -0.55, 0.17, 0.08, -0.1, 0, 6.29); e.fill();
+  e.strokeStyle = "#cdbfa6"; e.lineWidth = 0.018;
+  for (let i = 0; i < 4; i++) { e.beginPath(); e.moveTo(-0.1 + i * 0.07, -0.6); e.lineTo(-0.12 + i * 0.07, -0.5); e.stroke(); }
+  e.strokeStyle = fur; e.lineWidth = 0.045;
+  e.beginPath(); e.moveTo(hp[0] - 0.1, hp[1] - 0.06); e.quadraticCurveTo(-0.75, -0.75 + Math.sin(ph) * 0.06, -0.85, -0.62); e.stroke();
+  let jaw = 0.25 + 0.25 * Math.sin(z.animTime * (leap ? 20 : 8));
+  e.save();
+  e.translate(sh[0] + 0.14, sh[1] - 0.05);
+  e.rotate(leap ? -0.25 : 0.15 + Math.sin(ph) * 0.05);
+  e.fillStyle = "#151311";
+  e.beginPath(); e.moveTo(-0.08, -0.12); e.lineTo(0.32, -0.04); e.lineTo(0.34, 0.02); e.lineTo(-0.05, 0.1); e.closePath(); e.fill();
+  e.fillStyle = "#3a312b";
+  e.beginPath(); e.moveTo(-0.06, -0.1); e.lineTo(0.3, -0.03); e.lineTo(0.31, 0.0); e.lineTo(-0.04, 0.07); e.closePath(); e.fill();
+  e.save(); e.translate(0.02, 0.05); e.rotate(jaw);
+  e.fillStyle = "#151311"; e.beginPath(); e.moveTo(0, -0.02); e.lineTo(0.27, 0.0); e.lineTo(0.25, 0.05); e.lineTo(0, 0.05); e.closePath(); e.fill();
+  e.fillStyle = "#e3dccb"; for (let i = 0; i < 4; i++) { e.beginPath(); e.moveTo(0.06 + i * 0.05, -0.01); e.lineTo(0.08 + i * 0.05, -0.05); e.lineTo(0.1 + i * 0.05, -0.01); e.fill(); }
+  e.restore();
+  e.fillStyle = "#e3dccb"; for (let i = 0; i < 4; i++) { e.beginPath(); e.moveTo(0.1 + i * 0.05, 0.02); e.lineTo(0.12 + i * 0.05, 0.06); e.lineTo(0.14 + i * 0.05, 0.02); e.fill(); }
+  e.fillStyle = "#5a0a0a"; e.beginPath(); e.ellipse(0.2, 0.07, 0.06, 0.03, 0, 0, 6.29); e.fill();
+  e.fillStyle = "#c9c38a"; e.beginPath(); e.arc(0.08, -0.05, 0.025, 0, 6.29); e.fill();
+  e.fillStyle = "#151311"; e.beginPath(); e.moveTo(-0.06, -0.1); e.lineTo(-0.12, -0.24); e.lineTo(0.0, -0.11); e.fill();
+  e.restore();
+  leg(hp[0] + 0.05, hp[1], ph, !1, !1); leg(sh[0] - 0.04, sh[1], ph + Math.PI, !0, !1);
+}
+function __zLimb(e, l) {
+  let k = l.k || 1;
+  e.lineCap = "round";
+  switch (l.part) {
+    case "head": __zHead(e, 0, 0, 0.125 * k, 0, l.skin, 0.6, !1);
+      e.fillStyle = "#6a0606"; e.beginPath(); e.ellipse(0, 0.15 * k, 0.07, 0.035, 0, 0, 6.29); e.fill(); break;
+    case "torso": __zTorso(e, 0, 0.25 * k, 0, -0.3 * k, 0.15 * k, 0.19 * k, l.cloth, 0.3);
+      e.fillStyle = "#6a0606"; e.beginPath(); e.ellipse(0, -0.3 * k, 0.16 * k, 0.05, 0, 0, 6.29); e.fill(); break;
+    case "arm": __zSeg(e, 0, -0.28 * k, 0, 0.3 * k, 0.4, 0.28 * k, 0.09 * k, 0.08 * k, l.skin);
+      e.fillStyle = "#6a0606"; e.beginPath(); e.arc(0, -0.28 * k, 0.06 * k, 0, 6.29); e.fill(); break;
+    case "leg": __zSeg(e, 0, -0.4 * k, 0, 0.42 * k, -0.3, 0.42 * k, 0.12 * k, 0.1 * k, l.pants);
+      e.fillStyle = "#6a0606"; e.beginPath(); e.arc(0, -0.4 * k, 0.075 * k, 0, 6.29); e.fill();
+      e.fillStyle = "#d9cdb8"; e.fillRect(-0.02, -0.47 * k, 0.04, 0.06); break;
+    case "dhead": e.fillStyle = "#151311"; e.beginPath(); e.moveTo(-0.1, -0.1); e.lineTo(0.3, -0.03); e.lineTo(0.28, 0.06); e.lineTo(-0.08, 0.1); e.closePath(); e.fill();
+      e.fillStyle = "#3a312b"; e.beginPath(); e.moveTo(-0.08, -0.08); e.lineTo(0.27, -0.02); e.lineTo(0.26, 0.04); e.lineTo(-0.06, 0.08); e.closePath(); e.fill();
+      e.fillStyle = "#6a0606"; e.beginPath(); e.ellipse(-0.1, 0, 0.04, 0.09, 0, 0, 6.29); e.fill(); break;
+    case "dbody": e.fillStyle = "#151311"; e.beginPath(); e.ellipse(0, 0, 0.42, 0.15, 0, 0, 6.29); e.fill();
+      e.fillStyle = "#2e2824"; e.beginPath(); e.ellipse(0, 0, 0.39, 0.12, 0, 0, 6.29); e.fill();
+      e.fillStyle = "#7d2f28"; e.beginPath(); e.ellipse(0.1, 0.03, 0.2, 0.07, 0, 0, 6.29); e.fill(); break;
+    case "dleg": __zSeg(e, 0, -0.28, 0, 0.3, 0.6, 0.28, 0.07, 0.05, "#2e2824"); break;
+    case "corpse": __zCorpse(e, l); break;
+    default:
+      e.fillStyle = "#4e0505"; e.beginPath(); e.ellipse(0, 0, 0.09, 0.06, 0.4, 0, 6.29); e.fill();
+      e.fillStyle = "#8a1a14"; e.beginPath(); e.ellipse(0.02, -0.01, 0.05, 0.03, 0.4, 0, 6.29); e.fill();
+  }
+}
+function __zCorpse(e, l) {
+  let k = l.k || 1;
+  if (l.kind === "hound") {
+    __zSeg(e, 0.3, 0.05, 1.2, 0.3, 0.4, 0.28, 0.07, 0.05, "#2e2824");
+    __zSeg(e, -0.3, 0.05, -1.3, 0.3, -0.4, 0.28, 0.07, 0.05, "#2e2824");
+    __zLimb(e, { part: "dbody" });
+    e.save(); e.translate(0.48, -0.02); e.rotate(0.3); __zLimb(e, { part: "dhead" }); e.restore();
+    return;
+  }
+  let len = l.kind === "crawler" ? 0.5 : 1;
+  if (len > 0.6) {
+    __zSeg(e, -0.05 * k, 0.02, -1.35, 0.46 * k, 0.25, 0.45 * k, 0.12 * k, 0.1 * k, __zShade(l.pants, 0.7));
+    __zSeg(e, -0.05 * k, 0.04, -1.6, 0.46 * k, -0.2, 0.45 * k, 0.12 * k, 0.1 * k, l.pants);
+  }
+  __zSeg(e, 0.5 * k, 0, 2.6, 0.31 * k, -0.6, 0.3 * k, 0.09 * k, 0.08 * k, __zShade(l.skin, 0.7));
+  __zTorso(e, -0.02 * k, 0, 0.58 * k, -0.01, 0.15 * k, 0.19 * k, l.kind === "brute" ? "#6e5236" : l.cloth, 0.5);
+  __zHead(e, 0.78 * k, -0.02, 0.125 * k, 1.5, l.skin, 0.8, l.headless);
+  __zSeg(e, 0.5 * k, 0.02, 1.0, 0.31 * k, 0.5, 0.3 * k, 0.09 * k, 0.08 * k, l.skin);
+}
+function __zDraw(e, t, f, p, h, g, s, layer) {
+  if (!t.zombieMode) return;
+  if (layer === 0 && t.bloodSplats) {
+    for (let b of t.bloodSplats) {
+      if (b.x < h - 2 || b.x > g + 2) continue;
+      let sa = Math.atan2(t.height(b.x + 0.5) - t.height(b.x - 0.5), 1);
+      e.save(); e.translate(f(b.x), p(b.y)); e.rotate(-sa); e.scale(s, s);
+      e.globalAlpha = b.a;
+      e.fillStyle = "#4f0606";
+      e.beginPath(); e.ellipse(0, 0.02, b.rad, b.rad * 0.12, 0, 0, 6.29); e.fill();
+      e.fillStyle = "#6b0a0a";
+      for (let i = 0; i < 4; i++) {
+        let ox = (Math.sin(b.seed + i * 2.1)) * b.rad * 0.8, r = b.rad * (0.15 + 0.15 * Math.abs(Math.cos(b.seed * 3 + i)));
+        e.beginPath(); e.ellipse(ox, 0.01, r, r * 0.25, 0, 0, 6.29); e.fill();
+      }
+      e.globalAlpha = 1; e.restore();
+    }
+  }
+  if (t.zombieLimbs) {
+    for (let l of t.zombieLimbs) {
+      if (l.x < h - 2 || l.x > g + 2) continue;
+      if ((layer === 0) !== !!l.rest) continue;
+      e.save(); e.translate(f(l.x), p(l.y)); e.rotate(-l.rot); e.scale(s, s);
+      if (l.life > 8) e.globalAlpha = Math.max(0, 1 - (l.life - 8) / 2);
+      if (l.facing < 0 && l.part === "corpse") e.scale(-1, 1);
+      __zLimb(e, l);
+      e.restore();
+    }
+  }
+  if (t.zombies) {
+    for (let z of t.zombies) {
+      if (!z.alive || z.state === "buried" || z.x < h - 3 || z.x > g + 3) continue;
+      let latched = z.state === "latched";
+      if ((layer === 1) !== latched) continue;
+      let c = __ZC[z.type], zx = f(z.x), zy = p(z.y);
+      if (!latched && !z.air) {
+        e.globalAlpha = 0.28; e.fillStyle = "#000";
+        e.beginPath(); e.ellipse(zx, zy + 0.03 * s, c.w * 0.6 * s, 0.09 * s, 0, 0, 6.29); e.fill();
+        e.globalAlpha = 1;
+      }
+      e.save();
+      e.translate(zx, zy);
+      if (latched) e.rotate(-t.view.ca);
+      else if (z.type === "crawler" || z.type === "hound") e.rotate(-Math.atan2(t.height(z.x + 0.4) - t.height(z.x - 0.4), 0.8));
+      if (z.spin) e.rotate(z.spin);
+      e.scale(s, s);
+      if (z.facing < 0) e.scale(-1, 1);
+      if (z.state === "rising") {
+        e.beginPath(); e.rect(-2, -4, 4, 4.03); e.clip();
+        e.translate(0, (1 - z.rise) * c.h);
+      }
+      if (z.type === "hound") __zHound(e, z);
+      else if (z.type === "crawler") __zCrawler(e, z);
+      else __zHuman(e, z, z.type === "brute" ? 1.36 : 1, latched ? "cling" : "");
+      if (z.type === "brute" && z.hp < z.maxHp) {
+        let r = Math.max(0, z.hp / z.maxHp);
+        e.fillStyle = "rgba(0,0,0,0.55)"; e.fillRect(-0.4, -2.75, 0.8, 0.07);
+        e.fillStyle = "#b71c1c"; e.fillRect(-0.39, -2.74, 0.78 * r, 0.05);
+      }
+      e.restore();
+    }
+  }
+}
+function __zHurtFx(e, t, n, r) {
+  if (!t.zHurt || t.zHurt <= 0) return;
+  let a = Math.min(0.55, t.zHurt), gr = e.createRadialGradient(n / 2, r / 2, Math.min(n, r) * 0.3, n / 2, r / 2, Math.max(n, r) * 0.7);
+  gr.addColorStop(0, "rgba(120,0,0,0)"); gr.addColorStop(1, `rgba(120,0,0,${a})`);
+  e.fillStyle = gr; e.fillRect(0, 0, n, r);
+}
 function cs(e, t, n, r) {
   let i = t.stage,
     { x: a, y: o, ppm: s } = t.cam,
@@ -13181,6 +13630,7 @@ function cs(e, t, n, r) {
     },
     E = t.height(S.x),
     D = Math.max(0, S.y - E - 1);
+  __zDraw(e, t, f, p, h, g, s, 0);
   ((e.globalAlpha = Math.max(0, 0.35 - D * 0.05)),
     (e.fillStyle = `#000000`),
     e.beginPath(),
@@ -13196,26 +13646,15 @@ function cs(e, t, n, r) {
     e.fill(),
     (e.globalAlpha = 1),
     es(e, b, T, s));
-  if (t.bloodSplats && t.bloodSplats.length > 0) {
-    for (let b of t.bloodSplats) {
-      if (b.x < h || b.x > g) continue;
-      let bx = f(b.x),
-        by = p(b.y);
-      e.fillStyle = b.color;
-      e.beginPath();
-      e.ellipse(bx, by + 2, b.rad * s, b.rad * 0.28 * s, 0, 0, Math.PI * 2);
-      e.fill();
-    }
-  }
   // DRAW PROJECTILES
   if (t.projectiles && t.projectiles.length > 0) {
-    for (let p of t.projectiles) {
-      if (p.x < h || p.x > g) continue;
-      let px = f(p.x), py = p(p.y);
+    for (let pr of t.projectiles) {
+      if (pr.x < h || pr.x > g) continue;
+      let px = f(pr.x), py = p(pr.y);
       e.save();
       e.translate(px, py);
-      e.rotate(Math.atan2(-p.vy, p.vx));
-      if (p.type === "missile") {
+      e.rotate(Math.atan2(-pr.vy, pr.vx));
+      if (pr.type === "missile") {
         e.fillStyle = "#374151";
         e.fillRect(-0.4 * s, -0.08 * s, 0.7 * s, 0.16 * s);
         e.fillStyle = "#ef4444";
@@ -13232,7 +13671,7 @@ function cs(e, t, n, r) {
         e.lineTo(-0.4 * s, 0.06 * s);
         e.closePath();
         e.fill();
-      } else if (p.type === "plasma") {
+      } else if (pr.type === "plasma") {
         e.fillStyle = "#00e5ff";
         e.beginPath();
         e.ellipse(0, 0, 0.45 * s, 0.12 * s, 0, 0, Math.PI * 2);
@@ -13242,8 +13681,8 @@ function cs(e, t, n, r) {
         e.ellipse(0, 0, 0.22 * s, 0.06 * s, 0, 0, Math.PI * 2);
         e.fill();
       } else {
-        e.strokeStyle = p.type === "heavy_bullet" ? "#ff4500" : "#ffcc00";
-        e.lineWidth = (p.type === "heavy_bullet" ? 0.1 : 0.06) * s;
+        e.strokeStyle = pr.type === "heavy_bullet" ? "#ff4500" : "#ffcc00";
+        e.lineWidth = (pr.type === "heavy_bullet" ? 0.1 : 0.06) * s;
         e.beginPath();
         e.moveTo(-0.4 * s, 0);
         e.lineTo(0.3 * s, 0);
@@ -13267,167 +13706,11 @@ function cs(e, t, n, r) {
     }
   }
 
-  if (t.zombies && t.zombies.length > 0) {
-    for (let z of t.zombies) {
-      if (!z.alive || z.x < h || z.x > g) continue;
-      let zx = f(z.x),
-        zy = p(z.y);
-      e.save();
-      e.translate(zx, zy);
-      if (z.facing > 0) e.scale(-1, 1);
-      let zScale = (z.type === "brute" ? 1.4 : z.type === "crawler" ? 0.75 : 1.0) * (s / 40);
-      e.scale(zScale, zScale);
-      let phase = Math.sin(z.animTime * (z.type === "crawler" ? 12 : 6));
-      if (z.type === "crawler") {
-        e.fillStyle = "#4e6b3b";
-        e.beginPath();
-        e.ellipse(-5, -12, 16, 9, -0.2, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#5c8044";
-        e.beginPath();
-        e.arc(-18, -14, 9, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#ff1100";
-        e.beginPath();
-        e.arc(-22, -15, 2.5, 0, Math.PI * 2);
-        e.fill();
-        e.strokeStyle = "#3e562e";
-        e.lineWidth = 3.5;
-        e.lineCap = "round";
-        e.beginPath();
-        e.moveTo(-10, -8);
-        e.lineTo(-24 + phase * 6, 0);
-        e.stroke();
-        e.beginPath();
-        e.moveTo(8, -8);
-        e.lineTo(16 - phase * 6, 0);
-        e.stroke();
-      } else if (z.type === "brute") {
-        e.strokeStyle = "#1e1c24";
-        e.lineWidth = 8;
-        e.lineCap = "round";
-        e.beginPath();
-        e.moveTo(-6, -25);
-        e.lineTo(-8 + phase * 8, 0);
-        e.moveTo(6, -25);
-        e.lineTo(8 - phase * 8, 0);
-        e.stroke();
-        e.fillStyle = "#3a4a2c";
-        e.beginPath();
-        e.roundRect(-22, -65, 44, 42, 6);
-        e.fill();
-        e.fillStyle = "#e8e8e8";
-        e.beginPath();
-        e.moveTo(-20, -65);
-        e.lineTo(-28, -80);
-        e.lineTo(-14, -65);
-        e.moveTo(20, -65);
-        e.lineTo(28, -80);
-        e.lineTo(14, -65);
-        e.fill();
-        e.fillStyle = "#8b1e1e";
-        e.fillRect(-18, -35, 36, 12);
-        e.fillStyle = "#485e35";
-        e.beginPath();
-        e.arc(0, -78, 14, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#ffea00";
-        e.beginPath();
-        e.arc(-5, -80, 3.5, 0, Math.PI * 2);
-        e.arc(5, -80, 3.5, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#ff1100";
-        e.beginPath();
-        e.arc(-5, -80, 1.8, 0, Math.PI * 2);
-        e.arc(5, -80, 1.8, 0, Math.PI * 2);
-        e.fill();
-        e.strokeStyle = "#3a4a2c";
-        e.lineWidth = 9;
-        e.beginPath();
-        e.moveTo(-18, -58);
-        e.lineTo(-38, -48 + phase * 6);
-        e.stroke();
-        e.fillStyle = "#2d3b22";
-        e.beginPath();
-        e.arc(-38, -48 + phase * 6, 7, 0, Math.PI * 2);
-        e.fill();
-        let hpRatio = Math.max(0, z.hp / z.maxHp);
-        e.fillStyle = "rgba(0,0,0,0.6)";
-        e.fillRect(-20, -100, 40, 6);
-        e.fillStyle = "#e53935";
-        e.fillRect(-19, -99, 38 * hpRatio, 4);
-      } else {
-        e.strokeStyle = "#252030";
-        e.lineWidth = 4.5;
-        e.lineCap = "round";
-        e.beginPath();
-        e.moveTo(-4, -18);
-        e.lineTo(-6 + phase * 6, 0);
-        e.moveTo(4, -18);
-        e.lineTo(6 - phase * 6, 0);
-        e.stroke();
-        e.fillStyle = "#3d384d";
-        e.beginPath();
-        e.roundRect(-9, -42, 18, 26, 3);
-        e.fill();
-        e.fillStyle = "#5c8044";
-        e.beginPath();
-        e.arc(0, -51, 9, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#ff2b2b";
-        e.beginPath();
-        e.arc(-3, -53, 2, 0, Math.PI * 2);
-        e.arc(3, -53, 2, 0, Math.PI * 2);
-        e.fill();
-        e.strokeStyle = "#5c8044";
-        e.lineWidth = 4;
-        e.beginPath();
-        e.moveTo(-6, -38);
-        e.lineTo(-24, -36 + phase * 4);
-        e.stroke();
-      }
-      e.restore();
-    }
-  }
-  if (t.zombieLimbs && t.zombieLimbs.length > 0) {
-    for (let l of t.zombieLimbs) {
-      if (l.x < h || l.x > g) continue;
-      let lx = f(l.x),
-        ly = p(l.y);
-      e.save();
-      e.translate(lx, ly);
-      e.rotate(l.rot);
-      let lScale = s / 40;
-      e.scale(lScale, lScale);
-      if (l.type === "head") {
-        e.fillStyle = l.color;
-        e.beginPath();
-        e.arc(0, 0, 9, 0, Math.PI * 2);
-        e.fill();
-        e.fillStyle = "#ff1100";
-        e.beginPath();
-        e.arc(-3, -2, 2, 0, Math.PI * 2);
-        e.arc(3, -2, 2, 0, Math.PI * 2);
-        e.fill();
-      } else if (l.type === "arm" || l.type === "leg") {
-        e.fillStyle = l.color;
-        e.fillRect(-3, -8, 6, 16);
-        e.fillStyle = "#ff2222";
-        e.beginPath();
-        e.arc(0, -8, 3.5, 0, Math.PI * 2);
-        e.fill();
-      } else {
-        e.fillStyle = l.color;
-        e.beginPath();
-        e.roundRect(-8, -8, 16, 16, 4);
-        e.fill();
-      }
-      e.restore();
-    }
-  }
+  __zDraw(e, t, f, p, h, g, s, 1);
+  __zHurtFx(e, t, n, r);
   for (let n of t.popups)
     ((e.globalAlpha = Math.min(1, (1.6 - n.age) * 2)),
-      (e.font = `${Math.round(Math.max(22, 0.9 * s) * (1 + Math.max(0, 0.2 - n.age)))}px Lalezar, sans-serif`),
+      (e.font = `${Math.round(Math.max(n.sm ? 14 : 22, (n.sm ? 0.5 : 0.9) * s) * (1 + Math.max(0, 0.2 - n.age)))}px Lalezar, sans-serif`),
       (e.lineWidth = 5),
       (e.strokeStyle = Ro),
       e.strokeText(n.text, f(n.x), p(n.y)),
@@ -13857,17 +14140,82 @@ var us = class {
         this.tone(90, e, 0.5, `sine`, 0.5, 30),
         this.tone(220, e + 0.03, 0.25, `sawtooth`, 0.08, 70));
     }
-    zombieHit() {
-      if (!this.ok()) return;
-      let e = this.ctx.currentTime;
-      this.hit(e, 0.45, 1400, 0.35, "lowpass");
-      this.hit(e + 0.02, 0.25, 4200, 0.18, "bandpass");
-      this.tone(130, e, 0.2, "sawtooth", 0.25, 45);
+    zVoice(f0, dur, vol, q, fq, wob) {
+      let o = this.ctx, t = o.currentTime,
+        s = o.createOscillator(), g = o.createGain(), bp = o.createBiquadFilter(), lfo = o.createOscillator(), lg = o.createGain();
+      s.type = "sawtooth";
+      s.frequency.setValueAtTime(f0, t);
+      s.frequency.exponentialRampToValueAtTime(f0 * 0.72, t + dur);
+      lfo.frequency.value = wob; lg.gain.value = f0 * 0.09;
+      lfo.connect(lg).connect(s.frequency);
+      bp.type = "bandpass"; bp.Q.value = q;
+      bp.frequency.setValueAtTime(fq, t);
+      bp.frequency.linearRampToValueAtTime(fq * 0.7, t + dur);
+      g.gain.setValueAtTime(1e-4, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.25);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + dur);
+      s.connect(bp).connect(g).connect(this.master);
+      s.start(t); lfo.start(t); s.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+      this.hit(t, dur * 0.85, fq * 1.5, vol * 0.45, "bandpass");
     }
-    zombieGroan() {
-      if (!this.ok()) return;
+    zGate(key, gap) {
+      let now = this.ctx.currentTime;
+      this._zg = this._zg || {};
+      if (this._zg[key] && now - this._zg[key] < gap) return !1;
+      this._zg[key] = now;
+      return !0;
+    }
+    zombieHit() {
+      if (!this.ok() || !this.zGate("hit", 0.07)) return;
       let e = this.ctx.currentTime;
-      this.tone(75, e, 0.4, "sine", 0.12, 50);
+      this.hit(e, 0.12, 900, 0.3, "lowpass");
+      this.hit(e + 0.01, 0.06, 2600, 0.12, "bandpass");
+    }
+    zombieGroan(type) {
+      if (!this.ok() || !this.zGate("groan", 0.45)) return;
+      let r = Math.random();
+      if (type === "hound") { this.zVoice(90 + r * 30, 0.45, 0.13, 5, 650, 24); return; }
+      if (type === "runner") { this.zVoice(170 + r * 60, 0.55, 0.1, 4, 1300 + r * 300, 13); return; }
+      if (type === "brute") { this.zVoice(46 + r * 10, 1.4, 0.2, 5, 300, 3); this.tone(40, this.ctx.currentTime, 1.2, "sine", 0.12, 30); return; }
+      this.zVoice(68 + r * 26, 0.9 + r * 0.7, 0.14, 6, 480 + r * 220, 4 + r * 5);
+    }
+    zombieAttack(type) {
+      if (!this.ok() || !this.zGate("atk", 0.25)) return;
+      if (type === "hound") { let e = this.ctx.currentTime; this.zVoice(260, 0.22, 0.14, 3, 1100, 30); this.hit(e, 0.1, 1800, 0.18, "bandpass"); return; }
+      this.zVoice(type === "brute" ? 70 : 210, type === "brute" ? 0.9 : 0.5, 0.15, 3, type === "brute" ? 500 : 1600, 18);
+    }
+    zombieBite(type) {
+      if (!this.ok() || !this.zGate("bite", 0.2)) return;
+      let e = this.ctx.currentTime;
+      this.hit(e, 0.06, 3000, 0.3, "bandpass");
+      this.hit(e + 0.07, 0.05, 2200, 0.22, "bandpass");
+      if (type === "brute") { this.hit(e, 0.4, 600, 0.6, "lowpass"); this.tone(55, e, 0.35, "sine", 0.35, 30); }
+      this.zVoice(type === "hound" ? 120 : 90, 0.3, 0.08, 5, 700, 20);
+    }
+    zombieKill(power) {
+      if (!this.ok() || !this.zGate("kill", 0.05)) return;
+      let e = this.ctx.currentTime, big = power > 1;
+      this.hit(e, big ? 0.45 : 0.3, 850, big ? 0.55 : 0.4, "lowpass");
+      this.hit(e + 0.015, 0.14, 3000, 0.25, "bandpass");
+      for (let i = 0; i < (big ? 5 : 3); i++) this.hit(e + 0.03 + i * 0.022 + Math.random() * 0.01, 0.035, 4500, 0.16, "highpass");
+      this.tone(62, e, 0.28, "sine", big ? 0.45 : 0.3, 32);
+      this.hit(e + 0.08, 0.35, 1400, 0.12, "bandpass");
+    }
+    shootSound(type) {
+      if (!this.ok() || !this.zGate("shot", type === "minigun" ? 0.05 : 0.03)) return;
+      let e = this.ctx.currentTime;
+      if (type === "missile") { this.hit(e, 0.5, 1200, 0.4, "lowpass"); this.tone(180, e, 0.4, "sawtooth", 0.06, 60); return; }
+      if (type === "plasma") { this.tone(1400, e, 0.12, "sine", 0.08, 300); this.hit(e, 0.08, 5000, 0.1, "highpass"); return; }
+      if (type === "autocannon") { this.hit(e, 0.18, 1500, 0.45, "lowpass"); this.tone(85, e, 0.14, "sine", 0.3, 40); return; }
+      this.hit(e, 0.06, 2600, 0.28, "bandpass");
+      this.tone(120, e, 0.05, "square", 0.05, 60);
+    }
+    explosionSound() {
+      if (!this.ok() || !this.zGate("boom", 0.08)) return;
+      let e = this.ctx.currentTime;
+      this.hit(e, 1.1, 1800, 0.75, "lowpass");
+      this.hit(e + 0.02, 0.3, 4000, 0.25, "bandpass");
+      this.tone(55, e, 0.9, "sine", 0.55, 25);
     }
     stop() {
       (this.timer && clearInterval(this.timer),
@@ -13966,7 +14314,7 @@ function _s({
                     ? i.crash()
                     : e === `zombie_hit`
                       ? i.zombieHit()
-                      : e === `zombie_groan` ? i.zombieGroan() :
+                      : e === `zombie_groan` ? i.zombieGroan(t) : e === `zombie_attack` ? i.zombieAttack(t) : e === `zombie_bite` ? i.zombieBite(t) : e === `zombie_kill` ? i.zombieKill(t) :
        e === `shoot` ? i.shootSound(t) :
        e === `explosion` && i.explosionSound();
       }));
