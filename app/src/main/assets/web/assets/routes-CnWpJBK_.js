@@ -10996,6 +10996,15 @@ var __ZSKIN = ["#8e9a84", "#9aa08a", "#7f8c78", "#a39d8c", "#8a8f7e"],
   __ZCLOTH = ["#3d4450", "#4a3f35", "#2f3a2f", "#5a4e44", "#3b3340", "#5d5d5d", "#56443a"],
   __ZPANTS = ["#2a2c33", "#3a3226", "#23272e", "#33302b"],
   __zpick = (a) => a[Math.floor(Math.random() * a.length)];
+var __SVW = {
+  pistol: { name: "کلت", mag: 12, rate: 0.28, dmg: 48, pellets: 1, spread: 0.025, spd: 70, life: 1.1, reload: 1.0, cost: 0, pack: 0, shake: 0.08 },
+  shotgun: { name: "شاتگان", mag: 6, rate: 0.78, dmg: 30, pellets: 7, spread: 0.16, spd: 58, life: 0.42, reload: 1.7, cost: 60, pack: 12, shake: 0.35 },
+  smg: { name: "مسلسل", mag: 30, rate: 0.085, dmg: 25, pellets: 1, spread: 0.06, spd: 76, life: 1.0, reload: 1.4, cost: 90, pack: 60, shake: 0.06 },
+};
+var __SVWL = ["pistol", "shotgun", "smg"];
+var __SVZP = { walker: 9, runner: 7, crawler: 6, hound: 8, brute: 24 };
+var __SVBLD = ["house", "gas", "shop", "tower", "church", "tent", "house"];
+var __svFa = (n) => Math.floor(n).toLocaleString("fa-IR");
 var Fo = class {
     stage;
     vehicle;
@@ -11095,7 +11104,7 @@ var Fo = class {
         ((this.stats = wo(t, n)),
         (this.fuel = this.maxFuel = this.stats.fuel),
         (this.rng = Po(e.seed * 7919 + (i ?? 0))),
-        (this.nextFuelX = ko(0)));
+        (this.nextFuelX = 1e12), this.svInit());
       for (let e = -1; e <= 2; e++) this.ensureChunk(e);
       this.buildCar();
       let a = this.chassis.getPosition();
@@ -11274,13 +11283,13 @@ var Fo = class {
       }
       if (imp >= c.kill) {
         this.chassis.applyLinearImpulse(j(-dir * mass * Math.min(imp, 14) * c.mass, mass * c.mass * imp * 0.12), cp);
-        this.zKill(z, "car", dir, imp);
+        (this.svCarDmg(z.type === "brute" ? 10 : 1.2), (this.carBlood = Math.min(1, this.carBlood + 0.06)), this.zKill(z, "car", dir, imp));
         return;
       }
       z.hitCooldown = 0.35;
       if (z.type === "brute") {
         this.chassis.applyLinearImpulse(j(-dir * mass * 5, mass * 2), j(cp.x + dir * 1.2, cp.y + 0.4));
-        this.fuel = Math.max(0, this.fuel - c.bite);
+        this.svCarDmg(c.bite * 6);
         this.zHurt = 0.6;
         this.shake = Math.min(1.6, this.shake + 0.9);
         this.onEvent?.("zombie_bite", "brute");
@@ -11322,7 +11331,7 @@ var Fo = class {
           z.biteT -= dt;
           if (z.biteT <= 0) {
             z.biteT = 0.75 + Math.random() * 0.4;
-            this.fuel = Math.max(0, this.fuel - c.bite);
+            this.svCarDmg(c.bite * 6);
             this.zHurt = 0.45;
             this.shake = Math.min(1, this.shake + 0.22);
             this.onEvent?.("zombie_bite", z.type);
@@ -11428,7 +11437,7 @@ var Fo = class {
     buildCar() {
       let e = this.vehicle,
         t = this.stats,
-        n = j(0, this.height(0) + e.wheelR - e.wheelY + 0.05);
+        n = j(this._spawnX || 0, this.height(this._spawnX || 0) + e.wheelR - e.wheelY + 0.05 + (this._spawnX ? 0.7 : 0));
       this.chassis = this.world.createBody({
         type: `dynamic`,
         position: n,
@@ -11821,8 +11830,8 @@ var Fo = class {
       let e = this.stats,
         t = e.maxSpeed / this.vehicle.wheelR,
         n = e.maxSpeed / (this.vehicle.wheelRFront ?? this.vehicle.wheelR),
-        r = !this.ended && this.fuel > 0,
-        { gas: i, brake: a } = this.input,
+        r = !this.ended && !this.svOnFoot && !this.svWrecked,
+        { gas: i, brake: a } = this.svOnFoot || this.svWrecked ? { gas: !1, brake: !1 } : this.input,
         o = this.rearJoint,
         s = this.frontJoint;
 
@@ -11860,9 +11869,9 @@ var Fo = class {
         s.setMaxMotorTorque(e.torque * 0.85);
       } else {
         o.setMotorSpeed(0);
-        o.setMaxMotorTorque(e.torque * 0.03);
+        o.setMaxMotorTorque(e.torque * (this.svOnFoot || this.svWrecked ? 2 : 0.03));
         s.setMotorSpeed(0);
-        s.setMaxMotorTorque(e.torque * 0.03);
+        s.setMaxMotorTorque(e.torque * (this.svOnFoot || this.svWrecked ? 2 : 0.03));
       }
 
       if (c) {
@@ -12007,7 +12016,7 @@ var Fo = class {
         this.rearGround &&
         this.input.gas &&
         !this.ended &&
-        this.fuel > 0 &&
+        !this.svOnFoot && !this.svWrecked &&
         e() < 0.5
       ) {
         let n = this.rear.getPosition();
@@ -12022,7 +12031,7 @@ var Fo = class {
           color: this.stage.ground.dust,
         });
       }
-      if (this.input.gas && !this.ended && this.fuel > 0 && e() < 0.25) {
+      if (this.input.gas && !this.ended && !this.svOnFoot && !this.svWrecked && e() < 0.25) {
         let t = this.vehicle,
           n = this.chassis.getWorldPoint(
             j(t.body[0][0] - 0.2, t.body[0][1] + 0.1),
@@ -12045,6 +12054,666 @@ var Fo = class {
       this.particles = this.particles.filter((e) => e.life < e.max).slice(-260);
       for (let e of this.popups) ((e.age += Ao), (e.y += Ao * 1.2));
       this.popups = this.popups.filter((e) => e.age < 1.6);
+    }
+    svInit() {
+      this.svOnFoot = !1; this.svWrecked = !1; this.carMaxHp = 140; this.carHp = 140;
+      this.carHurt = 0; this.carBlood = 0; this.svRoofT = 0; this.svRoofCd = 0; this.svAir = !1; this.svVy = 0;
+      this.svNoise = 0; this.svLight = 0; this.svBolt = 0; this.svMsg = null; this.svMsgT = 0; this.svNear = "";
+      this.bank = this.modeConfig?.bank ?? 1e12;
+      this.props = []; this.obst = [];
+      this.nextSiteX = 52; this.nextObstX = 85; this.nextCrateX = 38; this.nextCarX = 240;
+      this.pl = { x: 0, y: 0, px: 0, py: 0, rx: 0, ry: 0, vx: 0, vy: 0, g: 1, face: 1, hp: 100, max: 100, anim: 0, hold: 0,
+        atk: 0, atkM: 1, atkT: "", atkDone: 1, alt: !1, hurt: 0, inv: 0, cd: 0, reload: 0, recoil: 0, flash: 0, wi: 0, dead: 0, step: 0,
+        jl: !1, pl1: !1, kl: !1, ammo: { pistol: [12, 1 / 0], shotgun: [6, 18], smg: [30, 90] } };
+    }
+    svFocus() {
+      if (this.svOnFoot) return { x: this.pl.x, y: this.pl.y + 0.9 };
+      return this.chassis.getPosition();
+    }
+    svFX() { return this.svOnFoot ? this.pl.x : this.chassis.getPosition().x; }
+    svSig() { return `${+this.svOnFoot}${+this.svWrecked}${this.pl.wi}${this.svNear}${+!!this.ended}`; }
+    svMsgSet(t, d) { this.svMsg = t; this.svMsgT = d || 2.4; }
+    svSpend(c) {
+      if (this.totalCoins + this.bank < c) { this.svMsgSet("سکه کافی نیست"); return !1; }
+      this.runCoins -= c; this.onEvent?.("coin"); return !0;
+    }
+    svGround(x) {
+      let h = this.height(x);
+      for (let o of this.obst) {
+        if (!o.alive) continue;
+        let hw = o.w * 0.5, d = Math.abs(x - o.x);
+        if (d >= hw) continue;
+        let top = o.base + o.h, y = o.ramp ? o.bot + (top - o.bot) * Math.min(1, (hw - d) / o.ramp) : top;
+        if (y > h) h = y;
+      }
+      return h;
+    }
+    svCarDmg(d) {
+      if (this.svWrecked || !(d > 0) || this.ended) return;
+      this.carHp -= d; this.carHurt = 0.3;
+      if (d > 3) this.onEvent?.("sv_carhit", d);
+      if (!this.svOnFoot && this.carHp < this.carMaxHp * 0.25) this.svHurtPlayer(Math.min(6, d * 0.3), 0, 1);
+      if (this.carHp <= 0) this.svWreck();
+    }
+    svWreck() {
+      this.carHp = 0; this.svWrecked = !0;
+      let cp = this.chassis.getPosition();
+      this.zExplode(cp.x, cp.y + 0.3, 260, 5);
+      this.svLight = 1; this.shake = 2;
+      for (let i = 0; i < 30; i++) this.particles.push({ x: cp.x + (Math.random() - 0.5) * 2, y: cp.y + Math.random(), vx: (Math.random() - 0.5) * 4, vy: 1 + Math.random() * 4, color: i % 3 ? "#ff8a1f" : "#2b2b2b", size: 0.12 + Math.random() * 0.2, life: 0, max: 0.6 + Math.random() * 0.8, g: -1 });
+      for (let z of this.zombies) if (z.alive && z.state === "latched") { z.state = "flung"; z.air = !0; z.st = 0; z.vx = (z.x - cp.x) * 3; z.vy = 5; }
+      if (!this.svOnFoot) { this.svExit(!0); this.svHurtPlayer(14, -1, 1); }
+      this.svMsgSet("ماشین از کار افتاد! یک ماشین رهاشده پیدا کن یا بخر", 4.5);
+      this.onEvent?.("sv_wreck");
+      if (!this.props.some((p) => p.kind === "abcar" && p.x > cp.x - 25 && p.x < cp.x + 230))
+        this.props.push({ kind: "abcar", x: cp.x + 70 + Math.random() * 50, hp: this.carMaxHp * (0.5 + Math.random() * 0.3), seed: Math.random(), col: "#5b6b4a" });
+    }
+    svExplodeAt(x, y) {
+      this.zExplode(x, y, 240, 4.2);
+      this.svLight = Math.max(this.svLight, 0.9);
+      let P = this.pl;
+      if (this.svOnFoot) { let d = Math.hypot(P.x - x, P.y + 0.9 - y); if (d < 4) this.svHurtPlayer(38 * (1 - d / 4), P.x >= x ? 1 : -1); }
+      else { let cp = this.chassis.getPosition(); if (Math.hypot(cp.x - x, cp.y - y) < 4.5) this.svCarDmg(18); }
+      for (let o of this.obst) if (o.alive && o.kind === "barricade" && Math.abs(o.x - x) < 3.2) this.svBreakObst(o, o.x >= x ? 1 : -1);
+      for (let p of this.props) {
+        if (p.kind === "crate" && !p.open && Math.abs(p.x - x) < 3) this.svOpenCrate(p);
+        if (p.kind === "barrel" && p.alive && Math.abs(p.x - x) < 3 && Math.abs(p.x - x) > 0.05) { p.alive = 0; p.fuse = 0.25; }
+      }
+    }
+    svExit(forced) {
+      let cp = this.chassis.getPosition(), cv = this.chassis.getLinearVelocity(), P = this.pl;
+      if (!forced && cv.length() > 6) { this.svMsgSet("اول سرعت را کم کن"); return; }
+      this.svOnFoot = !0;
+      P.x = cp.x - 0.9; P.y = this.svGround(P.x) + 0.25; P.vx = Math.max(-3, Math.min(3, cv.x * 0.3)); P.vy = 2; P.g = 0;
+      P.px = P.x; P.py = P.y; P.rx = P.x; P.ry = P.y; P.face = 1; P.hold = 0;
+      for (let z of this.zombies) if (z.alive && z.state === "latched") { z.state = "flung"; z.air = !0; z.st = 0; z.vx = z.lx >= 0 ? 3 : -3; z.vy = 3; }
+      this.svRoofT = 0;
+      this.onEvent?.("sv_door");
+    }
+    svRebuild(x) {
+      for (let o of this.obst) if (o.alive && Math.abs(o.x - x) < o.w * 0.5 + 2.8) this.svBreakObst(o, 1);
+      for (let b of [this.chassis, this.rear, this.front]) try { b && this.world.destroyBody(b); } catch (err) {}
+      let ci = Math.floor(x / No);
+      for (let k = ci - 1; k <= ci + 1; k++) this.ensureChunk(k);
+      this._spawnX = x;
+      this.buildCar();
+      this.snap(this.prev); this.snap(this.cur);
+      let v = this.view, c = this.cur;
+      v.cx = c[0]; v.cy = c[1]; v.ca = c[2]; v.rx = c[3]; v.ry = c[4]; v.ra = c[5]; v.fx = c[6]; v.fy = c[7]; v.fa = c[8];
+      this.rearGround = this.frontGround = !1; this.airTime = 0; this.airRot = 0; this.lastAngle = this.chassis.getAngle(); this.svAir = !1; this.svRoofT = 0;
+    }
+    svEnter() {
+      let P = this.pl, cp = this.chassis.getPosition();
+      if (!this.svWrecked && Math.abs(P.x - cp.x) < 3 && Math.abs(P.y - cp.y) < 3.2) {
+        if (Math.cos(this.chassis.getAngle()) < 0.35) { this.svRebuild(cp.x); this.svMsgSet("ماشین را صاف کردی"); }
+        this.svOnFoot = !1; this.onEvent?.("sv_door"); return;
+      }
+      let ab = this.props.find((p) => p.kind === "abcar" && Math.abs(p.x - P.x) < 2.6);
+      if (ab) {
+        let ox = cp.x;
+        if (this.svWrecked) this.props.push({ kind: "burnt", x: ox, seed: Math.random() });
+        else this.props.push({ kind: "abcar", x: ox, hp: this.carHp, seed: Math.random(), col: "#6b6b6b", own: 1 });
+        this.props.splice(this.props.indexOf(ab), 1);
+        this.svRebuild(ab.x);
+        this.carHp = ab.hp; this.svWrecked = !1; this.svOnFoot = !1; this.carBlood = 0.25;
+        this.svMsgSet("ماشین رهاشده را روشن کردی!");
+        this.onEvent?.("sv_door"); this.onEvent?.("sv_start");
+        return;
+      }
+      this.svMsgSet(this.svWrecked ? "ماشینت از کار افتاده؛ ماشین رهاشده پیدا کن یا بخر" : "به ماشین نزدیک شو");
+    }
+    svBuyCar() {
+      let cp = this.chassis.getPosition(), P = this.pl, far = this.svOnFoot && Math.abs(P.x - cp.x) > 30;
+      if (!this.svWrecked && !far) { this.svMsgSet("ماشینت هنوز سالمه"); return; }
+      if (!this.svSpend(600)) return;
+      if (this.svWrecked) this.props.push({ kind: "burnt", x: cp.x, seed: Math.random() });
+      else this.props.push({ kind: "abcar", x: cp.x, hp: this.carHp, seed: Math.random(), col: "#6b6b6b", own: 1 });
+      this.svRebuild(this.svOnFoot ? P.x + P.face * 1.2 : cp.x);
+      this.carHp = this.carMaxHp; this.svWrecked = !1; this.carBlood = 0;
+      this.svMsgSet("ماشین نو تحویل شد! ۶۰۰- سکه");
+      this.onEvent?.("sv_buy");
+    }
+    svBuyAmmo() {
+      let w = __SVWL[this.pl.wi], W = __SVW[w];
+      if (!W.cost) { this.svMsgSet("کلت مهمات نامحدود دارد؛ اسلحه را عوض کن"); return; }
+      if (!this.svSpend(W.cost)) return;
+      this.pl.ammo[w][1] += W.pack;
+      this.svMsgSet(`${__svFa(W.pack)} فشنگ ${W.name} خریدی (${__svFa(W.cost)}- سکه)`);
+      this.onEvent?.("sv_buy");
+    }
+    svSwitch() {
+      let P = this.pl;
+      P.wi = (P.wi + 1) % __SVWL.length; P.reload = 0; P.cd = 0.25;
+      this.svMsgSet(__SVW[__SVWL[P.wi]].name, 1.1);
+      this.onEvent?.("sv_switch");
+    }
+    svAction(a) {
+      if (this.ended) return;
+      if (a === "enter") this.svOnFoot ? this.svEnter() : this.svExit(!1);
+      else if (a === "switch") this.svSwitch();
+      else if (a === "ammo") this.svBuyAmmo();
+      else if (a === "buycar") this.svBuyCar();
+      else if (a === "reload") {
+        let P = this.pl, w = __SVWL[P.wi], A = P.ammo[w];
+        if (P.reload <= 0 && A[0] < __SVW[w].mag && A[1] > 0) { P.reload = __SVW[w].reload; this.onEvent?.("sv_reload"); }
+      }
+    }
+    svHurtPlayer(d, dir, quiet) {
+      let P = this.pl;
+      if (P.dead || this.ended || !(d > 0)) return;
+      if (!quiet && P.inv > 0) return;
+      P.hp -= d; P.hurt = 0.35;
+      if (!quiet) P.inv = 0.3;
+      this.zHurt = Math.max(this.zHurt, 0.5);
+      this.shake = Math.min(1.4, this.shake + 0.3);
+      if (this.svOnFoot && dir) { P.vx += dir * 3.2; if (P.g) { P.vy = 2.4; P.g = 0; } }
+      if (this.svOnFoot) this.zBleed(P.x, P.y + 1.1, 4, dir || 0, 1);
+      this.onEvent?.("sv_hurt");
+      if (P.hp <= 0) this.svKillPlayer();
+    }
+    svKillPlayer() {
+      let P = this.pl;
+      P.hp = 0; P.dead = 1; P.atk = 0;
+      this.ended = "dead"; this.endTimer = 0;
+      this.onEvent?.("sv_die");
+    }
+    svRoofHit() {
+      this.svRoofT += Ao;
+      if (this.svRoofCd <= 0) { this.svRoofCd = 1; this.svCarDmg(12); this.svHurtPlayer(7, 0, 1); this.onEvent?.("crash"); }
+      if (this.svRoofT > 1.4 && !this.svWrecked && !this.svOnFoot) {
+        this.svExit(!0);
+        this.svMsgSet("ماشین چپ شد! نزدیکش برو و دکمهٔ سوار را بزن تا صافش کنی", 3.5);
+      }
+    }
+    svMelee(type) {
+      let P = this.pl, kick = type === "kick", range = kick ? 1.45 : 1.1, dmg = kick ? 42 : 24, kb = kick ? 3.2 : 1.3, hit = 0,
+        ay = P.y + (kick ? 0.6 : 1.3);
+      for (let z of this.zombies) {
+        if (!z.alive || z.state === "buried" || z.state === "latched") continue;
+        let c = __ZC[z.type], d = (z.x - P.x) * P.face;
+        if (d < -0.3 || d > range + c.w * 0.5) continue;
+        if (ay < z.y - 0.3 || ay > z.y + c.h * z.rise + 0.35) continue;
+        hit++;
+        this.zDamage(z, dmg, "melee", P.face, !1, kb);
+        this.zBleed(z.x, z.y + c.h * 0.6, 3, P.face, 1);
+        if (z.alive && z.state !== "buried" && (z.type !== "brute" || kick)) { z.state = "stagger"; z.st = 0; z.kb = P.face * kb * (z.type === "brute" ? 0.35 : 1); z.air = !1; }
+        if (hit >= 2) break;
+      }
+      for (let o of this.obst) {
+        if (!o.alive || o.kind !== "barricade") continue;
+        let d = (o.x - P.x) * P.face;
+        if (d > -0.3 && d < range + 0.3) { o.hp -= dmg; o.shk = 0.2; hit++; if (o.hp <= 0) this.svBreakObst(o, P.face); }
+      }
+      for (let p of this.props) if (p.kind === "crate" && !p.open) { let d = (p.x - P.x) * P.face; if (d > -0.3 && d < range + 0.3) { this.svOpenCrate(p); hit++; } }
+      if (hit) this.shake = Math.min(1, this.shake + 0.15);
+      this.onEvent?.("sv_melee", hit ? (kick ? 3 : 2) : kick ? 1 : 0);
+    }
+    svFire(w, W, A) {
+      let P = this.pl;
+      A[0]--; P.cd = W.rate; P.flash = 0.05; P.recoil = 1;
+      let ox = P.x + P.face * 0.66, oy = P.y + 1.3,
+        [ax, ay] = this.zAim(ox, oy, P.face, 0), base = Math.atan2(ay, ax);
+      for (let i = 0; i < W.pellets; i++) {
+        let a = base + (W.pellets > 1 ? ((i / (W.pellets - 1)) - 0.5) * W.spread * 2 + (Math.random() - 0.5) * 0.04 : (Math.random() - 0.5) * W.spread),
+          sp = W.spd * (0.9 + Math.random() * 0.2);
+        this.projectiles.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, damage: W.dmg * (0.85 + Math.random() * 0.3), type: w === "shotgun" ? "pellet" : "bullet", life: W.life, pl: 1 });
+      }
+      this.casings.push({ x: P.x + P.face * 0.3, y: oy, vx: -P.face * (1.5 + Math.random() * 2), vy: 2.5 + Math.random() * 2, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 25, life: 0 });
+      this.shake = Math.min(1.2, this.shake + W.shake);
+      this.svNoise = Math.max(this.svNoise, 42);
+      this.svLight = Math.max(this.svLight, 0.12);
+      this.onEvent?.("sv_gun", w);
+      if (A[0] === 0 && A[1] > 0) { P.reload = W.reload; this.onEvent?.("sv_reload"); }
+    }
+    svStepPlayer(dt) {
+      let P = this.pl, I = this.input;
+      if (P.inv > 0) P.inv -= dt; if (P.hurt > 0) P.hurt -= dt; if (P.cd > 0) P.cd -= dt; if (P.flash > 0) P.flash -= dt;
+      if (P.recoil > 0) P.recoil = Math.max(0, P.recoil - dt * 7);
+      P.anim += dt;
+      let alive = !P.dead && !this.ended;
+      if (alive) {
+        let dir = (I.gas ? 1 : 0) - (I.brake ? 1 : 0);
+        if (dir) { P.hold += dt; P.face = dir; } else P.hold = 0;
+        let run = P.hold > 0.5, tv = dir * (run ? 5.6 : 2.6) * (P.atk > 0 && P.g ? 0.35 : 1) * (P.reload > 0 ? 0.8 : 1);
+        P.vx += (tv - P.vx) * Math.min(1, dt * (P.g ? 12 : 3));
+        if (I.jump && !P.jl && P.g) { P.vy = 7.4; P.g = 0; this.onEvent?.("sv_jump"); }
+        P.jl = !!I.jump;
+        if (I.punch && !P.pl1 && P.atk <= 0) { P.atk = P.atkM = 0.32; P.atkT = "punch"; P.atkDone = 0; P.alt = !P.alt; }
+        P.pl1 = !!I.punch;
+        if (I.kick && !P.kl && P.atk <= 0) { P.atk = P.atkM = 0.55; P.atkT = "kick"; P.atkDone = 0; }
+        P.kl = !!I.kick;
+        if (P.atk > 0) { P.atk -= dt; if (!P.atkDone && P.atkM - P.atk >= (P.atkT === "kick" ? 0.2 : 0.11)) { P.atkDone = 1; this.svMelee(P.atkT); } }
+        let w = __SVWL[P.wi], W = __SVW[w], A = P.ammo[w];
+        if (P.reload > 0) {
+          P.reload -= dt;
+          if (P.reload <= 0) { let take = Math.min(W.mag - A[0], A[1]); A[0] += take; A[1] -= take; }
+        } else if (I.shoot && P.cd <= 0 && P.atk <= 0) {
+          if (A[0] > 0) this.svFire(w, W, A);
+          else if (A[1] > 0) { P.reload = W.reload; this.onEvent?.("sv_reload"); }
+          else { P.cd = 0.4; this.onEvent?.("sv_empty"); this.svMsgSet("مهمات تمام شد! دکمهٔ مهمات یا تعویض اسلحه"); }
+        }
+        if (run && P.g) this.svNoise = Math.max(this.svNoise, 16);
+      } else P.vx *= 0.9;
+      P.vy -= 20 * dt;
+      let nx = P.x + P.vx * dt;
+      for (let o of this.obst) {
+        if (!o.alive || o.ramp) continue;
+        let hw = o.w * 0.5 + 0.22, top = o.base + o.h;
+        if (nx > o.x - hw && nx < o.x + hw && !(P.x > o.x - hw && P.x < o.x + hw) && top - P.y > 0.4) { nx = P.x; P.vx = 0; }
+      }
+      P.x = nx; P.y += P.vy * dt;
+      let gy = this.svGround(P.x);
+      if (P.y <= gy || (P.g && P.vy <= 0 && P.y - gy < 0.35)) {
+        if (!P.g && P.vy < -12.5) this.svHurtPlayer((-P.vy - 12.5) * 4, 0, 1);
+        P.y = gy; P.vy = 0; P.g = 1;
+      } else P.g = 0;
+      if (alive && P.g && Math.abs(P.vx) > 0.6) { P.step += dt * Math.abs(P.vx) * 0.62; if (P.step > 1) { P.step = 0; this.onEvent?.("sv_step", Math.abs(P.vx) > 4 ? 1 : 0); } }
+      if (alive) for (let p of this.props) if (p.kind === "crate" && !p.open && Math.abs(p.x - P.x) < 0.8 && Math.abs(p.y - P.y) < 1.2) this.svOpenCrate(p);
+    }
+    svSpawnWorld(a, b) {
+      let R = Math.random;
+      while (this.nextSiteX < b) {
+        let x = this.nextSiteX, type = __SVBLD[(R() * __SVBLD.length) | 0],
+          w = type === "tower" ? 4 : type === "tent" ? 5.5 : type === "church" ? 9 : 7 + R() * 4,
+          h = type === "tower" ? 9 : type === "church" ? 11 : type === "tent" ? 2.6 : type === "gas" ? 4.4 : 4 + R() * 3.5;
+        this.props.push({ kind: "bld", type, x, w, h, seed: R() * 1000, light: R() < 0.4 });
+        let nc = 1 + (R() < 0.6 ? 1 : 0) + (type === "gas" || type === "tent" ? 1 : 0);
+        for (let i = 0; i < nc; i++) { let cx = x + (R() - 0.5) * w * 0.8; this.props.push({ kind: "crate", x: cx, y: this.height(cx), open: 0, seed: R(), big: R() < 0.3 }); }
+        if (type === "gas" || R() < 0.35) { let bx = x + (R() < 0.5 ? -1 : 1) * (w * 0.5 + 1); this.props.push({ kind: "barrel", x: bx, alive: 1, seed: R() }); }
+        if (R() < 0.45) this.svMakeObst(x + w * 0.5 + 3 + R() * 4, "barricade");
+        this.nextSiteX += 60 + R() * 80;
+      }
+      while (this.nextObstX < b) {
+        let x = this.nextObstX, r = R();
+        if (Math.abs(x - this.nextSiteX) > 8) {
+          this.svMakeObst(x, r < 0.4 ? "wreck" : r < 0.7 ? "rubble" : "barricade");
+          if (R() < 0.3) this.props.push({ kind: "barrel", x: x - 3 - R() * 2, alive: 1, seed: R() });
+        }
+        this.nextObstX += 50 + R() * 70;
+      }
+      while (this.nextCrateX < b) { let x = this.nextCrateX; this.props.push({ kind: "crate", x, y: this.height(x), open: 0, seed: R() }); this.nextCrateX += 45 + R() * 55; }
+      while (this.nextCarX < b) {
+        let x = this.nextCarX;
+        this.props.push({ kind: "abcar", x, hp: this.carMaxHp * (0.45 + R() * 0.45), seed: R(), col: ["#5b6b4a", "#7a3b2e", "#4a5a6a", "#8a7a5a"][(R() * 4) | 0] });
+        this.nextCarX += 280 + R() * 260;
+      }
+    }
+    svMakeObst(x, kind) {
+      let C = kind === "wreck" ? { w: 4.2, h: 0.85, ramp: 1.6 } : kind === "rubble" ? { w: 2.6, h: 0.5, ramp: 1.1 } : { w: 0.45, h: 1.15, ramp: 0 },
+        x0 = x - C.w / 2, x1 = x + C.w / 2,
+        hs = [this.height(x0), this.height(x), this.height(x1)], mn = Math.min(...hs), mx = Math.max(...hs);
+      if (mx - mn > 1.1) return;
+      let base = mx, bot = mn - 0.6, top = base + C.h,
+        o = { kind, x, w: C.w, h: C.h, ramp: C.ramp, base, bot, alive: 1, hp: kind === "barricade" ? 70 : 1e9, seed: Math.random(), body: null, shk: 0 };
+      try {
+        let pts = C.ramp ? [j(x0, bot), j(x1, bot), j(x1 - C.ramp, top), j(x0 + C.ramp, top)] : [j(x0, bot), j(x1, bot), j(x1, top), j(x0, top)],
+          bd = this.world.createBody();
+        bd.createFixture(new oi(pts), { friction: 0.75, userData: kind === "barricade" ? "obst" : "ground" });
+        o.body = bd;
+      } catch (err) {}
+      this.obst.push(o);
+    }
+    svBreakObst(o, dir) {
+      if (!o.alive) return;
+      o.alive = 0;
+      try { o.body && this.world.destroyBody(o.body); } catch (err) {}
+      o.body = null;
+      for (let i = 0; i < 14; i++) this.particles.push({ x: o.x + (Math.random() - 0.5) * 0.4, y: o.base + Math.random() * o.h, vx: (dir || 1) * (1 + Math.random() * 5) + (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 4, color: i % 2 ? "#6b4a2b" : "#8a6a42", size: 0.06 + Math.random() * 0.08, life: 0, max: 1 + Math.random() * 0.6, g: 15 });
+      this.shake = Math.min(1.2, this.shake + 0.3);
+      this.onEvent?.("sv_break");
+    }
+    svOpenCrate(p) {
+      if (p.open) return;
+      p.open = 1;
+      let R = Math.random, n = p.big ? 2 : 1;
+      for (let i = 0; i < 10; i++) this.particles.push({ x: p.x, y: p.y + 0.3, vx: (R() - 0.5) * 5, vy: 1 + R() * 3.5, color: i % 2 ? "#7a5a34" : "#a07a48", size: 0.05 + R() * 0.06, life: 0, max: 0.9, g: 15 });
+      for (let i = 0; i < n; i++) {
+        let r = R(), kind = r < 0.3 ? "coin" : r < 0.52 ? "med" : r < 0.72 ? "repair" : r < 0.86 ? "ammo_sg" : "ammo_smg",
+          x = p.x + (i - (n - 1) / 2) * 0.9;
+        this.items.push({ kind, x, y: this.height(x) + 0.55, value: kind === "coin" ? 50 + ((R() * 4) | 0) * 25 : 0, taken: !1 });
+      }
+      this.onEvent?.("sv_crate");
+    }
+    svPickup(n) {
+      let P = this.pl, py = n.y + 0.9;
+      if (n.kind === "coin") { this.runCoins += n.value; this.burst(n.x, n.y, 6, "#ffe27a", 2.5, 0.09); this.onEvent?.("coin"); return; }
+      if (n.kind === "med") { P.hp = Math.min(P.max, P.hp + 40); this.popup("سلامتی +۴۰", n.x, py, "#7dff9a"); }
+      else if (n.kind === "repair") {
+        if (this.svWrecked) { this.runCoins += 60; this.popup("ابزار تعمیر → ۶۰ سکه", n.x, py, "#ffd23f"); }
+        else { this.carHp = Math.min(this.carMaxHp, this.carHp + 45); this.popup("تعمیر ماشین +۴۵", n.x, py, "#7fd4ff"); }
+      } else if (n.kind === "ammo_sg") { P.ammo.shotgun[1] += 8; this.popup("فشنگ شاتگان +۸", n.x, py, "#ffb347"); }
+      else if (n.kind === "ammo_smg") { P.ammo.smg[1] += 40; this.popup("فشنگ مسلسل +۴۰", n.x, py, "#ffb347"); }
+      this.popups[this.popups.length - 1].sm = 1;
+      this.onEvent?.("sv_pickup");
+    }
+    spawnItems(e, t) {
+      for (; this.nextCoinX < t;) {
+        let e = this.nextCoinX, t = 5 + Math.floor(this.rng() * 5), n = Oo(e, this.rng());
+        for (let r = 0; r < t; r++) { let t = e + r * 1.15; this.items.push({ kind: `coin`, x: t, y: this.height(t) + 1.25, value: n, taken: !1 }); }
+        this.nextCoinX += t * 1.15 + 30 + this.rng() * 45;
+      }
+      this.props && this.svSpawnWorld(e, t);
+    }
+    collect() {
+      let pts;
+      if (this.svOnFoot) { let P = this.pl; pts = [{ x: P.x, y: P.y + 0.5 }, { x: P.x, y: P.y + 1.4 }]; }
+      else pts = [this.chassis.getPosition(), this.chassis.getWorldPoint(j(this.vehicle.head.x, this.vehicle.head.y)), this.rear.getPosition(), this.front.getPosition()];
+      let t = pts[0].x;
+      for (let n of this.items) {
+        if (n.taken || Math.abs(n.x - t) > 4) continue;
+        let r = n.kind === "coin" ? 1 : 1.15;
+        if (pts.some((e) => (e.x - n.x) ** 2 + (e.y - n.y) ** 2 < r * r)) { n.taken = !0; this.svPickup(n); }
+      }
+    }
+    svStep() {
+      let dt = Ao, P = this.pl, cp = this.chassis.getPosition(), cv = this.chassis.getLinearVelocity();
+      if (this.svNoise > 0) this.svNoise = Math.max(0, this.svNoise - dt * 22);
+      if (this.carHurt > 0) this.carHurt -= dt;
+      if (this.svRoofCd > 0) this.svRoofCd -= dt;
+      if (this.svLight > 0) this.svLight = Math.max(0, this.svLight - dt * 2.2);
+      if (this.svBolt > 0) this.svBolt = Math.max(0, this.svBolt - dt * 3);
+      else if (Math.random() < dt / 28) { this.svBolt = 0.9; this.onEvent?.("sv_thunder"); }
+      if (this.svMsgT > 0) this.svMsgT -= dt;
+      if (!this.svOnFoot && !this.svWrecked) {
+        if (this.rearGround || this.frontGround) {
+          if (this.svAir && this.svVy < -10) this.svCarDmg((-this.svVy - 10) * 3);
+          this.svAir = !1;
+        } else { this.svAir = !0; this.svVy = cv.y; }
+        if (!this.input.gas && !this.input.brake) {} else this.svNoise = Math.max(this.svNoise, 30);
+      }
+      let hr = this.carHp / this.carMaxHp;
+      if (this.svWrecked || hr < 0.45) {
+        let rate = this.svWrecked ? 0.7 : (0.45 - hr) * 1.6;
+        if (Math.random() < rate) {
+          let wp = this.chassis.getWorldPoint(j(0.9, 0.5)), fire = this.svWrecked && Math.random() < 0.5;
+          this.particles.push({ x: wp.x + (Math.random() - 0.5) * 0.6, y: wp.y, vx: (Math.random() - 0.5) * 0.6 - cv.x * 0.1, vy: 0.6 + Math.random() * 0.8, color: fire ? "#ff7a1a" : hr < 0.2 || this.svWrecked ? "#262626" : "#6d6d6d", size: fire ? 0.1 : 0.16 + Math.random() * 0.18, life: 0, max: fire ? 0.5 : 1.4, g: fire ? -2 : -0.6 });
+        }
+      }
+      if (this.svOnFoot) this.svStepPlayer(dt);
+      let fx = this.svFX(), lo = Math.min(fx, cp.x) - 60;
+      for (let o of this.obst) if (o.x < lo) { try { o.body && this.world.destroyBody(o.body); } catch (err) {} o.body = null; o.gone = 1; }
+      this.obst = this.obst.filter((o) => !o.gone);
+      this.props = this.props.filter((p) => p.x > lo - 20 || p.kind === "abcar");
+      for (let o of this.obst) if (o.shk > 0) o.shk -= dt;
+      if (!this.svOnFoot && !this.svWrecked) {
+        let spd = Math.max(Math.abs(cv.x), this._svSpd || 0); this._svSpd = Math.abs(cv.x);
+        for (let o of this.obst) {
+          if (!o.alive || o.kind !== "barricade") continue;
+          let d = (o.x - cp.x) * (cv.x >= 0 ? 1 : -1);
+          if (d > -1.2 && d < 3.6 && spd > 3.2 && Math.abs(o.base - cp.y) < 3) { this.svBreakObst(o, cv.x >= 0 ? 1 : -1); this.svCarDmg(3 + spd * 0.35); this.chassis.applyLinearImpulse(j(-cv.x * this.chassis.getMass() * 0.12, 0), cp); }
+          else if (d > -1.2 && d < 3.6 && this.input.gas && Math.abs(o.base - cp.y) < 3) { o.push = (o.push || 0) + dt; o.shk = 0.15; if (o.push > 0.6) { this.svBreakObst(o, 1); this.svCarDmg(4); for (let b of [this.chassis, this.rear, this.front]) b.setAwake(!0); } }
+        }
+        for (let p of this.props) {
+          if (p.kind === "crate" && !p.open && Math.abs(p.x - cp.x) < 1.9 && Math.abs(p.y - cp.y) < 2.2) this.svOpenCrate(p);
+          if (p.kind === "barrel" && p.alive && Math.abs(p.x - cp.x) < 1.9 && Math.abs(this.height(p.x) - cp.y) < 2.2) { p.alive = 0; p.fuse = 0.05; }
+        }
+      }
+      for (let p of this.props) if (p.kind === "barrel" && p.fuse > 0) { p.fuse -= dt; if (p.fuse <= 0) { p.fuse = 0; p.boom = 1; this.svExplodeAt(p.x, this.height(p.x) + 0.5); } }
+      this.svNear = "";
+      if (this.svOnFoot && !P.dead) {
+        if (!this.svWrecked && Math.abs(P.x - cp.x) < 3 && Math.abs(P.y - cp.y) < 3.2) this.svNear = "car";
+        else if (this.props.some((p) => p.kind === "abcar" && Math.abs(p.x - P.x) < 2.6)) this.svNear = "ab";
+      }
+    }
+    update(e) {
+      let t = Math.min(e, 0.1), P = this.pl;
+      for (this.acc += t; this.acc >= Ao;) (this.snap(this.prev), (P.px = P.x), (P.py = P.y), this.fixedStep(), (this.acc -= Ao));
+      this.snap(this.cur);
+      let n = this.acc / Ao, r = (e) => this.prev[e] + (this.cur[e] - this.prev[e]) * n, i = this.view;
+      i.cx = r(0); i.cy = r(1); i.ca = r(2); i.rx = r(3); i.ry = r(4); i.ra = r(5); i.fx = r(6); i.fy = r(7); i.fa = r(8);
+      P.rx = P.px + (P.x - P.px) * n; P.ry = P.py + (P.y - P.py) * n;
+      if (this.bots && this.bots.length > 0) this.bots = [];
+      let foot = this.svOnFoot,
+        a = foot ? { x: P.rx, y: P.ry + 1 } : { x: i.cx, y: i.cy },
+        o = foot ? { x: P.vx, y: 0 } : this.chassis.getLinearVelocity(),
+        s = foot ? Math.abs(P.vx) : Math.hypot(o.x, o.y),
+        c = this.cam.basePpm * (foot ? 1.2 : 1) * Math.max(0.58, 1 / (1 + s * 0.028)),
+        l = (e) => Math.min(1, t * e),
+        look = foot ? P.face * 2.4 + P.vx * 0.25 : Math.max(-3, Math.min(9, o.x * 0.42));
+      this.cam.ppm += (c - this.cam.ppm) * l(1.5);
+      this.cam.x += (a.x + look - this.cam.x) * l(foot ? 4 : 3.5);
+      this.cam.y += (a.y + Math.max(-2, Math.min(2, o.y * 0.15)) - this.cam.y) * l(3.5);
+      this.shake = Math.max(0, this.shake - t * 2.5);
+    }
+    fixedStep() {
+      this.time += Ao;
+      let foc = this.svFocus(), cpx = this.chassis.getPosition().x, t = Math.floor(foc.x / No), tc = Math.floor(cpx / No);
+      for (let e = t - 1; e <= t + 2; e++) this.ensureChunk(e);
+      for (let e = tc - 1; e <= tc + 1; e++) this.ensureChunk(e);
+      for (let [e, n] of this.chunks) if (e < t - 2 && Math.abs(e - tc) > 1) { this.world.destroyBody(n); this.chunks.delete(e); }
+      let pX = foc.x;
+      if (this.zombieMode) {
+        let zAlive = 0;
+        for (let z of this.zombies) if (z.alive) zAlive++;
+        while (this.nextZombieX < pX + 90 && zAlive < 10) {
+          let zEnd = this.zSpawnGroup(Math.max(this.nextZombieX, 60)), zTier = Math.min(1, pX / 1500);
+          this.nextZombieX = zEnd + (55 + Math.random() * 55) * (1 - zTier * 0.35);
+          zAlive += 3;
+        }
+        if (this.zombieComboTimer > 0) { this.zombieComboTimer -= Ao; if (this.zombieComboTimer <= 0) this.zombieCombo = 0; }
+        this.bloodSplats = this.bloodSplats.filter((b) => b.x > pX - 60);
+      }
+      if (this.weaponCooldown > 0) this.weaponCooldown -= Ao;
+      if (this.muzzleFlash > 0) this.muzzleFlash -= Ao;
+      this.vehicle.muzzleFlash = this.muzzleFlash;
+      if (this.weaponHeat > 0) this.weaponHeat = Math.max(0, this.weaponHeat - 18 * Ao);
+      let wpType = this.weapon || "minigun", wpLvl = this.weaponStats || { damage: 1, fireRate: 1, cooling: 1, impact: 1 },
+        dmgM = 1 + (wpLvl.damage - 1) * 0.22, rateM = 1 + (wpLvl.fireRate - 1) * 0.12, coolM = 1 + (wpLvl.cooling - 1) * 0.15;
+      if (this.input.shoot && !this.ended && !this.svOnFoot && !this.svWrecked && this.weaponCooldown <= 0 && this.weaponHeat < 95) {
+        let cPos = this.chassis.getPosition(), cAng = this.chassis.getAngle(), cVel = this.chassis.getLinearVelocity(),
+          fwdX = Math.cos(cAng), fwdY = Math.sin(cAng), upX = -Math.sin(cAng), upY = Math.cos(cAng),
+          mountX = cPos.x + fwdX * 0.2 + upX * 0.85, mountY = cPos.y + fwdY * 0.2 + upY * 0.85,
+          [aimX, aimY] = this.zAim(mountX, mountY, fwdX, fwdY);
+        if (wpType === "missile") {
+          this.projectiles.push({ x: mountX, y: mountY, vx: cVel.x + aimX * 48, vy: cVel.y + aimY * 48, damage: 260 * dmgM, type: "missile", blastRadius: 4.8 * (1 + (wpLvl.impact - 1) * 0.1), life: 3.5 });
+          this.weaponCooldown = 0.45 / rateM; this.weaponHeat += 22 / coolM;
+        } else if (wpType === "plasma") {
+          this.projectiles.push({ x: mountX, y: mountY, vx: cVel.x + aimX * 72, vy: cVel.y + aimY * 72, damage: 105 * dmgM, type: "plasma", life: 2.5 });
+          this.weaponCooldown = 0.13 / rateM; this.weaponHeat += 7.5 / coolM;
+        } else if (wpType === "autocannon") {
+          this.projectiles.push({ x: mountX, y: mountY, vx: cVel.x + aimX * 85, vy: cVel.y + aimY * 85, damage: 155 * dmgM, type: "heavy_bullet", life: 2.8 });
+          this.weaponCooldown = 0.2 / rateM; this.weaponHeat += 11 / coolM;
+        } else {
+          this.projectiles.push({ x: mountX, y: mountY, vx: cVel.x + aimX * 76 + (Math.random() - 0.5) * 3, vy: cVel.y + aimY * 76 + (Math.random() - 0.5) * 3, damage: 48 * dmgM, type: "bullet", life: 2.2 });
+          this.weaponCooldown = 0.08 / rateM; this.weaponHeat += 3.8 / coolM;
+        }
+        this.onEvent?.("shoot", wpType === "missile" || wpType === "plasma" || wpType === "autocannon" ? wpType : "minigun");
+        this.muzzleFlash = 0.06; this.shake = Math.min(1.2, this.shake + 0.12); this.svNoise = Math.max(this.svNoise, 45);
+        if (wpType !== "plasma")
+          this.casings.push({ x: mountX - fwdX * 0.3, y: mountY, vx: cVel.x - fwdX * (3 + Math.random() * 3) + upX * (4 + Math.random() * 4), vy: cVel.y - fwdY * 2 + upY * (4 + Math.random() * 4), rot: Math.random() * Math.PI * 2, vrot: (Math.random() - 0.5) * 25, life: 0 });
+      }
+      for (let c of this.casings) {
+        c.x += c.vx * Ao; c.y += c.vy * Ao; c.vy -= 18 * Ao; c.rot += c.vrot * Ao; c.life += Ao;
+        let gY = this.svGround(c.x);
+        if (c.y < gY + 0.05) { c.y = gY + 0.05; c.vy = -c.vy * 0.3; c.vx *= 0.5; c.vrot *= 0.4; }
+      }
+      this.casings = this.casings.filter((c) => c.life < 2.5 && c.x > pX - 40).slice(-60);
+      for (let pr of this.projectiles) {
+        pr.x += pr.vx * Ao; pr.y += pr.vy * Ao; pr.life -= Ao;
+        let gY = this.svGround(pr.x);
+        if (pr.y <= gY + 0.1) {
+          pr.life = 0;
+          if (pr.type === "missile") this.svExplodeAt(pr.x, gY + 0.1);
+          else this.particles.push({ x: pr.x, y: gY + 0.05, vx: (Math.random() - 0.5) * 2, vy: 1.5 + Math.random() * 2, color: "#6b5a45", size: 0.05, life: 0, max: 0.5, g: 12 });
+          continue;
+        }
+        for (let o of this.obst) {
+          if (!o.alive || o.kind !== "barricade" || Math.abs(pr.x - o.x) > o.w * 0.5 + 0.1 || pr.y > o.base + o.h) continue;
+          pr.life = 0; o.hp -= pr.damage * 0.5; o.shk = 0.15;
+          this.particles.push({ x: pr.x, y: pr.y, vx: -Math.sign(pr.vx) * 2, vy: 1.5, color: "#8a6a42", size: 0.05, life: 0, max: 0.5, g: 12 });
+          if (o.hp <= 0) this.svBreakObst(o, Math.sign(pr.vx));
+          if (pr.type === "missile") this.svExplodeAt(pr.x, pr.y);
+          break;
+        }
+        if (pr.life <= 0) continue;
+        for (let b of this.props) {
+          if (b.kind === "barrel" && b.alive && Math.abs(pr.x - b.x) < 0.38) {
+            let by = this.height(b.x);
+            if (pr.y > by && pr.y < by + 1) { pr.life = 0; b.alive = 0; b.fuse = 0.08; break; }
+          } else if (b.kind === "crate" && !b.open && Math.abs(pr.x - b.x) < 0.4 && pr.y > b.y && pr.y < b.y + 0.75) { pr.life = 0; this.svOpenCrate(b); break; }
+        }
+        if (pr.life <= 0 || !this.zombieMode) continue;
+        for (let z of this.zombies) {
+          if (!z.alive || pr.life <= 0 || z.state === "buried") continue;
+          let zh = this.zHitTest(z, pr.x, pr.y);
+          if (!zh) continue;
+          pr.life = 0;
+          let pDir = pr.vx >= 0 ? 1 : -1;
+          this.zBleed(pr.x, pr.y, pr.type === "bullet" || pr.type === "pellet" ? 4 : 8, pDir, 2);
+          this.onEvent?.("zombie_hit");
+          if (pr.type === "missile") this.svExplodeAt(pr.x, pr.y);
+          else this.zDamage(z, pr.damage * (zh === 2 ? 2.2 : 1), pr.type === "plasma" ? "plasma" : "bullet", pDir, zh === 2, pr.type === "heavy_bullet" ? 2.2 : pr.type === "pellet" ? 1.6 : 1);
+          if (z.alive && z.state === "idle") { z.state = "alert"; z.st = 0; }
+          break;
+        }
+      }
+      this.projectiles = this.projectiles.filter((p) => p.life > 0 && p.x < pX + 110 && p.x > pX - 70);
+      if (this.zombieMode) { this.zStep(); this.zombies = this.zombies.filter((z) => z.alive || z.x > pX - 45); }
+      this.controls();
+      this.world.step(Ao, 8, 3);
+      this.rearGround = this.grounded(this.rear);
+      this.frontGround = this.grounded(this.front);
+      this.distance = Math.max(this.distance, this.svFX());
+      if (this.ended) { this.endTimer += Ao; if (this.endTimer > (this.ended === "dead" ? 2.4 : 1.6)) this.finished = !0; }
+      else {
+        this.collect();
+        this.airAndFlips();
+        if (!this.svOnFoot && !this.svWrecked && this.headHit()) this.svRoofHit(); else this.svRoofT = 0;
+      }
+      this.svStep();
+      this.updateFx();
+      this.items = this.items.filter((e) => !e.taken && e.x > pX - 40);
+    }
+    zStep() {
+      let dt = Ao,
+        cp = this.chassis.getPosition(), cv = this.chassis.getLinearVelocity(), ca = this.chassis.getAngle(),
+        cos = Math.cos(ca), sin = Math.sin(ca),
+        rP = this.rear.getPosition(), fP = this.front.getPosition(),
+        rR = this.vehicle.wheelR, fR = this.vehicle.wheelRFront ?? this.vehicle.wheelR,
+        mass = this.chassis.getMass(), carSpd = Math.abs(cv.x), av = Math.abs(this.chassis.getAngularVelocity()),
+        P = this.pl, foot = this.svOnFoot && !P.dead,
+        tx = foot ? P.x : cp.x, ty = foot ? P.y : cp.y, tvx = foot ? P.vx : cv.x,
+        tier = Math.min(1, tx / 1500), nz = this.svNoise || 0;
+      if (this.zHurt > 0) this.zHurt -= dt;
+      for (let z of this.zombies) {
+        if (!z.alive) continue;
+        let c = __ZC[z.type], dx = z.x - tx, adx = Math.abs(dx);
+        if (z.state !== "latched" && (dx < -40 || dx > 100)) continue;
+        z.animTime += dt; z.st += dt;
+        if (z.hitCooldown > 0) z.hitCooldown -= dt;
+        if (z.flash > 0) z.flash -= dt;
+        if (z.state === "latched") {
+          if (foot || this.svWrecked) { z.state = "flung"; z.air = !0; z.st = 0; z.vx = z.lx >= 0 ? 3 : -3; z.vy = 3; continue; }
+          z.x = cp.x + z.lx * cos - z.ly * sin;
+          z.y = cp.y + z.lx * sin + z.ly * cos;
+          z.biteT -= dt;
+          if (z.biteT <= 0) {
+            z.biteT = 0.75 + Math.random() * 0.4;
+            this.svCarDmg(c.bite * 6);
+            this.zHurt = 0.45;
+            this.shake = Math.min(1, this.shake + 0.22);
+            this.onEvent?.("zombie_bite", z.type);
+            this.zBleed(z.x, z.y + 0.4, 3, 0, 1);
+            this.carBlood = Math.min(1, this.carBlood + 0.03);
+            this.chassis.applyLinearImpulse(j(0, -mass * 0.5), j(z.x, z.y));
+          }
+          if (av > 2.6 || carSpd > 11 || z.st > 7) {
+            z.state = "flung"; z.air = !0; z.st = 0;
+            z.vx = cv.x * 0.6 + (z.lx >= 0 ? 2.5 : -2.5); z.vy = Math.max(cv.y, 0) + 4;
+            this.onEvent?.("zombie_groan", z.type);
+          }
+          continue;
+        }
+        if (z.air) {
+          z.vy -= 18 * dt; z.x += z.vx * dt; z.y += z.vy * dt;
+          if (z.state === "flung") z.spin += (z.vx >= 0 ? -7 : 7) * dt;
+          if (foot && z.state === "leap" && !z.hd && Math.abs(z.x - P.x) < 0.75 && Math.abs(z.y + 0.4 - (P.y + 0.9)) < 1.1) {
+            z.hd = 1; this.svHurtPlayer(__SVZP[z.type] * (1 + tier * 0.3), z.vx >= 0 ? 1 : -1);
+          }
+          let gy = this.svGround(z.x);
+          if (z.y <= gy) {
+            let impact = -z.vy;
+            z.y = gy; z.air = !1; z.vy = 0; z.spin = 0;
+            if (z.state === "flung" && impact > 6.5) { this.zDamage(z, impact * 15, "fall", z.vx >= 0 ? 1 : -1, !1, 2); if (!z.alive) continue; }
+            z.state = z.state === "leap" ? "chase" : "stagger"; z.st = 0; z.kb = z.vx * 0.3;
+          }
+        } else {
+          let speed = 0, reach = c.w * 0.5 + 0.55;
+          if (z.state === "buried") {
+            if (adx < 26 || adx < nz * 0.6) { z.state = "rising"; z.st = 0; this.onEvent?.("zombie_groan", z.type); }
+          } else if (z.state === "rising") {
+            z.rise = Math.min(1, z.st / 1.6);
+            if (Math.random() < 0.3) this.particles.push({ x: z.x + (Math.random() - 0.5) * 0.8, y: z.y + 0.05, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, color: "#4a3a2a", size: 0.04 + Math.random() * 0.05, life: 0, max: 0.6, g: 12 });
+            if (z.st > 1.6) { z.rise = 1; z.state = "alert"; z.st = 0; }
+          } else if (z.state === "idle") {
+            speed = c.spd * 0.3 * Math.abs(z.wander);
+            if (z.wander) z.facing = z.wander > 0 ? 1 : -1;
+            let notice = c.notice * (foot ? (Math.abs(P.vx) > 4 ? 0.85 : 0.6) : 1);
+            if (adx < notice || adx < nz) { z.state = "alert"; z.st = 0; z.facing = dx > 0 ? -1 : 1; z.mem = 6; z.tx = tx; if (Math.random() < 0.7) this.onEvent?.("zombie_groan", z.type); }
+          } else if (z.state === "alert") {
+            z.facing = dx > 0 ? -1 : 1;
+            if (z.st > (z.type === "hound" ? 0.35 : 0.6)) { z.state = "chase"; z.st = 0; }
+          } else if (z.state === "strike") {
+            z.facing = dx > 0 ? -1 : 1;
+            if (!z.hd && z.st > (z.type === "brute" ? 0.45 : 0.3)) {
+              z.hd = 1;
+              if (foot && adx < reach + 0.35 && Math.abs(z.y - P.y) < 1.6) {
+                this.svHurtPlayer(__SVZP[z.type] * (1 + tier * 0.3), dx > 0 ? -1 : 1);
+                if (z.type === "brute") { P.vx += (dx > 0 ? -1 : 1) * 4; P.vy = 4.5; P.g = 0; }
+              }
+            }
+            if (z.st > (z.type === "brute" ? 1.1 : 0.8)) { z.state = "chase"; z.st = 0; }
+          } else if (z.state === "chase") {
+            let sees = adx < c.notice * 1.7 || adx < nz;
+            if (sees) { z.tx = tx; z.mem = 6; } else { z.mem = (z.mem || 0) - dt; }
+            let gx = z.tx ?? tx, gdx = z.x - gx;
+            z.facing = gdx > 0 ? -1 : 1;
+            speed = c.spd * (1 + tier * 0.15);
+            if (z.type === "brute" && adx < 15) speed = c.charge;
+            if (z.type === "walker") speed *= 0.8 + 0.35 * Math.sin(z.animTime * 1.3 + z.seed * 6);
+            if (foot && z.type === "hound" && adx < 4 && adx > reach && z.st < 0.9) speed *= 0.25;
+            if (foot && adx < reach && Math.abs(z.y - P.y) < 1.5) { z.state = "strike"; z.st = 0; z.hd = 0; speed = 0; this.onEvent?.("zombie_attack", z.type); }
+            else if (c.leap && adx < c.leap && adx > 1.8 && Math.abs(z.y - ty) < 3 && z.st > 0.6 && (foot || carSpd < 9)) {
+              z.state = "leap"; z.air = !0; z.st = 0; z.hd = 0;
+              z.vx = Math.max(-11, Math.min(11, (tx + tvx * 0.4 - z.x) / 0.55));
+              z.vy = 5.2 + Math.random();
+              this.onEvent?.("zombie_attack", z.type);
+            }
+            if (!sees && (z.mem <= 0 || Math.abs(gdx) < 0.8)) { z.state = "idle"; z.wander = (Math.random() - 0.5) * 0.6; }
+            if (adx > 75) z.state = "idle";
+          }
+          if (!z.air) {
+            if (z.state === "stagger") { z.vx = z.kb; z.kb *= 0.9; if (z.st > 0.5) { z.state = "chase"; z.st = 0; } }
+            else {
+              let slope = (this.svGround(z.x + z.facing * 0.3) - this.svGround(z.x)) / 0.3;
+              z.vx = z.facing * speed * Math.max(0.3, 1 - slope * 0.8);
+            }
+            z.x += z.vx * dt;
+            z.y = this.svGround(z.x);
+          }
+          z.groanCooldown -= dt;
+          if (z.groanCooldown <= 0 && adx < 28 && z.state !== "buried") { z.groanCooldown = 3 + Math.random() * 5; this.onEvent?.("zombie_groan", z.type); }
+        }
+        if (!this.svOnFoot && !this.svWrecked) this.zContact(z, c, cp, cv, cos, sin, rP, fP, rR, fR, mass);
+      }
+      for (let l of this.zombieLimbs) {
+        l.life += dt;
+        if (l.rest) continue;
+        l.vy -= 18 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.rot += l.vrot * dt;
+        if (l.bleed > 0) { l.bleed -= dt; if (Math.random() < 0.25) this.particles.push({ x: l.x, y: l.y, vx: Math.random() - 0.5, vy: 0, color: "#6b0505", size: 0.03 + Math.random() * 0.03, life: 0, max: 0.6, g: 15 }); }
+        let gy = this.height(l.x) + (l.part === "corpse" ? 0.16 * l.k : l.part === "torso" || l.part === "dbody" ? 0.12 : 0.06);
+        if (l.y < gy) {
+          if (Math.abs(l.vy) > 3 && l.bleed > 0) this.zDecal(l.x, 0.3 + Math.random() * 0.3);
+          l.y = gy; l.vy = -l.vy * 0.25; l.vx *= 0.5; l.vrot *= 0.45;
+          if (Math.abs(l.vy) < 0.9 && Math.abs(l.vx) < 0.6) {
+            l.rest = 1; l.vx = l.vy = l.vrot = 0;
+            let sa = Math.atan2(this.height(l.x + 0.5) - this.height(l.x - 0.5), 1);
+            if (l.part === "corpse" || l.part === "dbody") l.rot = sa + (Math.cos(l.rot) < 0 ? Math.PI : 0);
+            else if (l.part === "leg" || l.part === "arm" || l.part === "dleg" || l.part === "torso") l.rot = sa + (Math.sin(l.rot) < 0 ? -Math.PI / 2 : Math.PI / 2);
+          }
+        }
+      }
+      this.zombieLimbs = this.zombieLimbs.filter((l) => l.life < 10 && l.x > tx - 45);
     }
     get totalCoins() {
       return this.runCoins + this.bonusCoins;
@@ -13219,6 +13888,7 @@ function __zHuman(e, z, k, pose) {
   if (st === "stagger") lean = -0.35 + Math.sin(z.st * 20) * 0.08;
   if (st === "alert") lean = 0.1;
   if (st === "leap") lean = 0.9;
+  if (st === "strike") lean = 0.35 + Math.sin(Math.min(1, z.st / 0.35) * 3.14) * 0.3;
   if (pose === "cling") lean = 0.75;
   let bob = moving ? Math.abs(Math.cos(ph)) * 0.05 * k : Math.sin(ph * 0.4) * 0.01;
   hipY -= bob;
@@ -13241,6 +13911,7 @@ function __zHuman(e, z, k, pose) {
     if (st === "leap") { a1 = 1.9 + (back ? 0.2 : 0); a2 = 0.3; }
     if (pose === "cling") { a1 = 0.9 + (back ? 0.25 : 0) + Math.sin(z.animTime * 9 + (back ? 1 : 0)) * 0.25; a2 = 0.5; }
     if (st === "stagger") { a1 = -0.4 + (back ? 0.5 : 0); a2 = 0.6; }
+    if (st === "strike") { let k = Math.sin(Math.min(1, z.st / 0.35) * 3.14); a1 = 1.2 + k * 0.9 - (back ? 0.25 : 0); a2 = 0.15; }
     let end = __zSeg(e, sx, sy + 0.05 * k, a1 + lean, ua, a2, fa, aw, aw * 0.85, back ? __zShade(skin, 0.68) : skin);
     e.fillStyle = "#151311"; e.beginPath(); e.arc(end[0], end[1], aw * (brute ? 0.85 : 0.8), 0, 6.29); e.fill();
     e.fillStyle = back ? __zShade(skin, 0.6) : skin; e.beginPath(); e.arc(end[0], end[1], aw * (brute ? 0.7 : 0.62), 0, 6.29); e.fill();
@@ -13443,6 +14114,328 @@ function __zHurtFx(e, t, n, r) {
   gr.addColorStop(0, "rgba(120,0,0,0)"); gr.addColorStop(1, `rgba(120,0,0,${a})`);
   e.fillStyle = gr; e.fillRect(0, 0, n, r);
 }
+function __svRR(e, x, y, w, h, r) { e.beginPath(); e.roundRect ? e.roundRect(x, y, w, h, r) : e.rect(x, y, w, h); }
+function __svBack(e, t, f, p, h, g, s, W, H) {
+  e.fillStyle = "rgba(28,20,34,0.30)"; e.fillRect(0, 0, W, H);
+  let cx = t.cam.x;
+  for (let k = 0; k < 3; k++) {
+    let px = ((((k * 523 + 200) - cx * s * 0.06) % (W + 400)) + W + 400) % (W + 400) - 200, by = H * 0.6, ht = H * (0.45 + k * 0.08);
+    let gr = e.createLinearGradient(0, by - ht, 0, by);
+    gr.addColorStop(0, "rgba(40,36,40,0)"); gr.addColorStop(1, "rgba(30,26,30,0.45)");
+    e.fillStyle = gr; e.beginPath();
+    e.moveTo(px - 18, by);
+    e.quadraticCurveTo(px - 30 + Math.sin(t.time * 0.3 + k) * 20, by - ht * 0.5, px - 60 + Math.sin(t.time * 0.2 + k) * 30, by - ht);
+    e.lineTo(px + 60 + Math.sin(t.time * 0.25 + k) * 30, by - ht);
+    e.quadraticCurveTo(px + 30, by - ht * 0.5, px + 18, by); e.closePath(); e.fill();
+    e.fillStyle = "rgba(255,120,40,0.35)"; e.beginPath(); e.ellipse(px, by, 22, 6, 0, 0, 6.29); e.fill();
+  }
+  let off = cx * s * 0.12, base = H * 0.64;
+  e.fillStyle = "rgba(22,18,26,0.55)";
+  e.beginPath(); e.moveTo(0, H);
+  for (let i = -1; i < W / 34 + 2; i++) {
+    let wi = Math.floor(i + off / 34), x = i * 34 - (off % 34), bh = 30 + Math.abs(Math.sin(wi * 12.9898) * 43758.5453 % 1) * 70, br = Math.abs(Math.sin(wi * 7.3) * 1000 % 1);
+    e.lineTo(x, base - bh); e.lineTo(x + 20 - br * 8, base - bh + (br > 0.6 ? 14 : 0)); e.lineTo(x + 34, base - bh * (0.7 + br * 0.3));
+  }
+  e.lineTo(W, H); e.closePath(); e.fill();
+  if (!t.props) return;
+  for (let b of t.props) {
+    if (b.kind !== "bld" || b.x + b.w < h - 2 || b.x - b.w > g + 2) continue;
+    __svBuilding(e, t, b, f, p, s);
+  }
+}
+function __svBuilding(e, t, b, f, p, s) {
+  let gy = Math.min(t.height(b.x - b.w / 2), t.height(b.x), t.height(b.x + b.w / 2)) - 0.2, R = (k) => Math.abs(Math.sin(b.seed + k * 12.9898) * 43758.5453) % 1;
+  e.save(); e.translate(f(b.x), p(gy)); e.scale(s, s);
+  let w = b.w, hh = b.h, L = -w / 2, fl = b.light ? 0.6 + 0.4 * Math.sin(t.time * 9 + b.seed) * (R(9) > 0.5 ? 1 : 0.2) : 0;
+  let win = (x, y, ww, wh) => {
+    e.fillStyle = fl ? `rgba(255,${150 + 40 * fl | 0},60,${0.55 + fl * 0.35})` : "#121218"; e.fillRect(x, y, ww, wh);
+    if (R(x * 3 + y) > 0.45) { e.strokeStyle = "#4a3624"; e.lineWidth = 0.08; e.beginPath(); e.moveTo(x - 0.05, y + wh * 0.3); e.lineTo(x + ww + 0.05, y + wh * 0.55); e.moveTo(x - 0.05, y + wh * 0.75); e.lineTo(x + ww + 0.05, y + wh * 0.4); e.stroke(); }
+  };
+  if (b.type === "tower") {
+    e.strokeStyle = "#2c2a2e"; e.lineWidth = 0.18;
+    e.beginPath(); e.moveTo(-1.6, 0); e.lineTo(-1.1, -hh + 2.5); e.moveTo(1.6, 0); e.lineTo(1.1, -hh + 2.5); e.moveTo(-1.5, -1); e.lineTo(1.2, -4); e.moveTo(1.5, -1); e.lineTo(-1.2, -4); e.moveTo(-1.35, -4.2); e.lineTo(1.35, -4.2); e.stroke();
+    e.fillStyle = "#3a3634"; __svRR(e, -1.9, -hh, 3.8, 2.6, 0.3); e.fill();
+    e.fillStyle = "#4a2a20"; e.fillRect(-1.9, -hh + 1.2, 3.8, 0.25);
+    e.fillStyle = "#2a2628"; e.beginPath(); e.moveTo(-2.1, -hh); e.lineTo(0, -hh - 1.1); e.lineTo(2.1, -hh); e.fill();
+    if (fl) { e.fillStyle = `rgba(255,220,150,${0.25 * fl})`; e.beginPath(); e.moveTo(1.5, -hh + 1.2); e.lineTo(7, -hh + 5); e.lineTo(7, -hh + 2); e.fill(); }
+  } else if (b.type === "tent") {
+    e.fillStyle = "#3d4a30"; e.beginPath(); e.moveTo(L, 0); e.lineTo(0, -hh); e.lineTo(-L, 0); e.fill();
+    e.fillStyle = "#2e3826"; e.beginPath(); e.moveTo(-0.6, 0); e.lineTo(0, -hh * 0.75); e.lineTo(0.6, 0); e.fill();
+    e.fillStyle = fl ? `rgba(255,170,80,${0.5 * fl})` : "#151a12"; e.beginPath(); e.moveTo(-0.45, 0); e.lineTo(0, -hh * 0.6); e.lineTo(0.45, 0); e.fill();
+    e.fillStyle = "#ececec"; e.fillRect(L * 0.55 - 0.35, -hh * 0.45, 0.7, 0.5); e.fillStyle = "#b71c1c"; e.fillRect(L * 0.55 - 0.08, -hh * 0.42, 0.16, 0.44); e.fillRect(L * 0.55 - 0.25, -hh * 0.25, 0.5, 0.12);
+  } else if (b.type === "gas") {
+    e.fillStyle = "#3a3a40"; e.fillRect(L + w * 0.55, -hh * 0.75, w * 0.45, hh * 0.75 + 3);
+    win(L + w * 0.62, -hh * 0.6, w * 0.3, hh * 0.3);
+    e.fillStyle = "#2a2a2e"; e.fillRect(L + w * 0.1, -hh * 0.28 - 0.1, 0.25, hh * 0.28 + 0.1); e.fillRect(L + w * 0.42, -hh * 0.28 - 0.1, 0.25, hh * 0.28 + 0.1);
+    e.fillStyle = "#5a2420"; e.fillRect(L, -hh, w * 0.62, 0.55); e.fillStyle = "#c9b48a"; e.font = "0.42px Lalezar, sans-serif"; e.textAlign = "center"; e.textBaseline = "middle"; e.fillText("پمپ بنزین", L + w * 0.31, -hh + 0.28);
+    e.fillStyle = "#6b2a22"; e.fillRect(L + w * 0.22, -1.4, 0.45, 1.4); e.fillStyle = "#222"; e.fillRect(L + w * 0.26, -1.25, 0.37, 0.35);
+  } else if (b.type === "church") {
+    e.fillStyle = "#3e3a3c"; e.fillRect(L, -hh * 0.55, w, hh * 0.55 + 3);
+    e.fillStyle = "#2c2a2c"; e.beginPath(); e.moveTo(L - 0.3, -hh * 0.55); e.lineTo(0, -hh * 0.8); e.lineTo(-L + 0.3, -hh * 0.55); e.fill();
+    e.fillStyle = "#363234"; e.fillRect(L + 0.6, -hh, 2, hh); e.beginPath(); e.moveTo(L + 0.4, -hh); e.lineTo(L + 1.6, -hh - 2.2); e.lineTo(L + 2.8, -hh); e.fill();
+    e.fillStyle = "#1f1d1f"; e.fillRect(L + 1.52, -hh - 3, 0.16, 1); e.fillRect(L + 1.25, -hh - 2.7, 0.7, 0.14);
+    e.fillStyle = fl ? `rgba(255,170,90,${0.6 * fl})` : "#141218"; e.beginPath(); e.arc(L + 1.6, -hh + 1.5, 0.45, 0, 6.29); e.fill();
+    for (let i = 0; i < 3; i++) { e.beginPath(); e.moveTo(L + 3.5 + i * 1.6, -0.6); e.lineTo(L + 3.5 + i * 1.6, -hh * 0.38); e.arc(L + 3.9 + i * 1.6, -hh * 0.38, 0.4, 3.14, 0); e.lineTo(L + 4.3 + i * 1.6, -0.6); e.fill(); }
+  } else {
+    let col = b.type === "shop" ? "#4a4440" : ["#52443c", "#4a4a50", "#5a4a3a"][(R(1) * 3) | 0];
+    e.fillStyle = col; e.fillRect(L, -hh, w, hh + 3);
+    e.fillStyle = "rgba(0,0,0,0.25)"; e.fillRect(L, -hh, w * 0.12, hh + 3);
+    if (b.type === "shop") { e.fillStyle = "#2a2424"; e.fillRect(L - 0.2, -hh - 0.2, w + 0.4, 0.4); win(L + 0.6, -hh * 0.55, w * 0.55, hh * 0.35); e.fillStyle = "#6a3a20"; e.fillRect(L + 0.4, -hh * 0.85, w * 0.6, 0.6); e.fillStyle = "#d8c49a"; e.font = "0.45px Lalezar, sans-serif"; e.textAlign = "center"; e.textBaseline = "middle"; e.fillText("فروشگاه", L + 0.4 + w * 0.3, -hh * 0.85 + 0.3); }
+    else {
+      e.fillStyle = "#2b2422"; e.beginPath(); e.moveTo(L - 0.4, -hh); e.lineTo(L + w * (0.3 + R(2) * 0.4), -hh - 1.6 - R(3)); e.lineTo(-L + 0.4, -hh); e.fill();
+      if (R(4) > 0.5) { e.fillStyle = "rgba(10,8,10,1)"; e.beginPath(); e.moveTo(L + w * 0.6, -hh - 0.2); e.lineTo(L + w * 0.75, -hh - 1); e.lineTo(L + w * 0.9, -hh + 0.5); e.lineTo(L + w * 0.7, -hh + 0.9); e.fill(); }
+      let floors = hh > 5.5 ? 2 : 1;
+      for (let fl2 = 0; fl2 < floors; fl2++) for (let i = 0; i < 3; i++) if (!(fl2 === 0 && i === 1)) win(L + w * (0.12 + i * 0.3), -hh + 0.8 + fl2 * 2.4, w * 0.16, 1.1);
+    }
+    e.fillStyle = "#1e1814"; e.fillRect(L + w * 0.42, -1.9, 0.9, 1.9);
+    e.strokeStyle = "rgba(15,12,12,0.6)"; e.lineWidth = 0.05; e.beginPath(); e.moveTo(L + w * 0.2, -hh); e.lineTo(L + w * 0.25, -hh * 0.6); e.lineTo(L + w * 0.18, -hh * 0.3); e.stroke();
+    if (R(5) > 0.55) { e.fillStyle = "rgba(160,30,25,0.75)"; e.font = "bold 0.7px sans-serif"; e.textAlign = "center"; e.fillText(R(6) > 0.5 ? "SOS" : "کمک", L + w * 0.75, -0.9); }
+  }
+  e.restore();
+}
+function __svProps(e, t, f, p, h, g, s) {
+  if (!t.obst) return;
+  for (let o of t.obst) {
+    if (o.x < h - 4 || o.x > g + 4) continue;
+    e.save(); e.translate(f(o.x), p(o.base)); e.scale(s, s);
+    if (o.kind === "barricade") {
+      if (o.shk > 0) e.translate(Math.sin(t.time * 80) * 0.04, 0);
+      if (o.alive) {
+        e.fillStyle = "#5a3d22"; e.strokeStyle = "#1c120a"; e.lineWidth = 0.04;
+        for (let k of [-1, 1]) { e.save(); e.rotate(k * 0.55); e.fillRect(-0.09, -1.35, 0.18, 1.45); e.strokeRect(-0.09, -1.35, 0.18, 1.45); e.restore(); }
+        e.fillStyle = "#6e4c2c"; e.fillRect(-0.45, -0.95, 0.9, 0.16); e.fillRect(-0.45, -0.45, 0.9, 0.16);
+        e.fillStyle = "#9a9aa0"; for (let i = 0; i < 4; i++) { e.beginPath(); e.moveTo(-0.4 + i * 0.27, -1.08); e.lineTo(-0.34 + i * 0.27, -1.3); e.lineTo(-0.28 + i * 0.27, -1.08); e.fill(); }
+        e.strokeStyle = "rgba(200,200,210,0.6)"; e.lineWidth = 0.025; e.beginPath(); for (let i = 0; i < 6; i++) { e.lineTo(-0.5 + i * 0.2, -0.7 + (i % 2) * 0.15); } e.stroke();
+      } else { e.fillStyle = "#4a321c"; e.save(); e.rotate(0.1); e.fillRect(-0.7, -0.08, 0.9, 0.1); e.restore(); e.fillRect(0, -0.06, 0.7, 0.1); }
+    } else if (o.kind === "wreck") {
+      let hw = o.w / 2, top = -o.h;
+      e.fillStyle = "#2a1f1a"; e.beginPath(); e.moveTo(-hw + 0.3, 0.4); e.lineTo(-hw + o.ramp * 0.6, top + 0.15); e.lineTo(-hw + o.ramp + 0.2, top - 0.05); e.lineTo(-0.6, top - 0.75); e.lineTo(0.9, top - 0.75); e.lineTo(hw - o.ramp * 0.7, top); e.lineTo(hw - 0.3, 0.4); e.fill();
+      e.fillStyle = "#5a2e1c"; e.beginPath(); e.moveTo(-hw + 0.5, top + 0.25); e.lineTo(hw - 0.6, top + 0.15); e.lineTo(hw - 0.5, top + 0.4); e.lineTo(-hw + 0.6, top + 0.45); e.fill();
+      e.fillStyle = "#0f0c0b"; e.beginPath(); e.moveTo(-0.45, top - 0.68); e.lineTo(0.15, top - 0.68); e.lineTo(0.15, top - 0.1); e.lineTo(-0.85, top - 0.1); e.fill(); e.fillRect(0.3, top - 0.68, 0.5, 0.58);
+      e.fillStyle = "#141010"; e.beginPath(); e.arc(-hw + 1.1, -0.05, 0.38, 0, 6.29); e.arc(hw - 1.1, -0.05, 0.38, 0, 6.29); e.fill();
+      e.fillStyle = "rgba(120,60,30,0.5)"; e.beginPath(); e.ellipse(0.2, top + 0.3, 0.5, 0.12, 0, 0, 6.29); e.fill();
+    } else if (o.kind === "rubble") {
+      let hw = o.w / 2;
+      e.fillStyle = "#4a4648"; e.beginPath(); e.moveTo(-hw, 0.3); e.lineTo(-hw + o.ramp, -o.h); e.lineTo(-0.2, -o.h - 0.15); e.lineTo(hw - o.ramp, -o.h + 0.05); e.lineTo(hw, 0.3); e.fill();
+      e.fillStyle = "#5e5a5c"; e.fillRect(-0.7, -o.h - 0.05, 0.6, 0.3); e.fillRect(0.2, -o.h + 0.1, 0.5, 0.25);
+      e.strokeStyle = "#6a3a22"; e.lineWidth = 0.04; e.beginPath(); e.moveTo(-0.3, -o.h); e.lineTo(-0.15, -o.h - 0.6); e.moveTo(0.4, -o.h + 0.1); e.lineTo(0.7, -o.h - 0.4); e.stroke();
+    }
+    e.restore();
+  }
+  for (let b of t.props) {
+    if (b.x < h - 4 || b.x > g + 4 || b.kind === "bld") continue;
+    let gy = t.height(b.x);
+    e.save(); e.translate(f(b.x), p(gy)); e.scale(s, s);
+    e.rotate(-Math.atan2(t.height(b.x + 0.5) - t.height(b.x - 0.5), 1) * 0.6);
+    if (b.kind === "crate") {
+      let sz = b.big ? 0.85 : 0.68;
+      if (!b.open) {
+        e.fillStyle = "#7a5530"; e.fillRect(-sz / 2, -sz, sz, sz);
+        e.strokeStyle = "#3a2410"; e.lineWidth = 0.05; e.strokeRect(-sz / 2, -sz, sz, sz);
+        e.beginPath(); e.moveTo(-sz / 2, -sz); e.lineTo(sz / 2, 0); e.moveTo(-sz / 2, -sz / 2); e.lineTo(sz / 2, -sz / 2); e.stroke();
+        e.fillStyle = "#c9b48a"; e.font = `${sz * 0.32}px Lalezar, sans-serif`; e.textAlign = "center"; e.textBaseline = "middle"; e.fillText(b.big ? "تدارکات" : "؟", 0, -sz * 0.72);
+        let gl = 0.25 + 0.2 * Math.sin(t.time * 4 + b.seed * 9); e.strokeStyle = `rgba(255,220,120,${gl})`; e.lineWidth = 0.04; e.strokeRect(-sz / 2 - 0.05, -sz - 0.05, sz + 0.1, sz + 0.1);
+      } else { e.fillStyle = "#5a3d22"; e.fillRect(-0.5, -0.08, 0.45, 0.08); e.save(); e.rotate(0.3); e.fillRect(0, -0.1, 0.4, 0.07); e.restore(); }
+    } else if (b.kind === "barrel") {
+      if (b.alive || b.fuse > 0) {
+        e.fillStyle = "#8f1d14"; __svRR(e, -0.3, -0.95, 0.6, 0.95, 0.06); e.fill();
+        e.fillStyle = "#e0b020"; e.fillRect(-0.3, -0.62, 0.6, 0.14);
+        e.fillStyle = "#1a1a1a"; e.font = "0.18px sans-serif"; e.textAlign = "center"; e.fillText("⚠", 0, -0.32);
+        e.fillStyle = "rgba(0,0,0,0.3)"; e.fillRect(-0.3, -0.95, 0.12, 0.95);
+        if (b.fuse > 0) { e.fillStyle = "rgba(255,140,30,0.8)"; e.beginPath(); e.arc(0, -1, 0.15 + Math.random() * 0.1, 0, 6.29); e.fill(); }
+      } else { e.fillStyle = "#2a1410"; e.fillRect(-0.4, -0.12, 0.8, 0.12); }
+    } else if (b.kind === "abcar" || b.kind === "burnt") {
+      let burnt = b.kind === "burnt", col = burnt ? "#1a1614" : b.col || "#5b6b4a";
+      e.fillStyle = "rgba(0,0,0,0.3)"; e.beginPath(); e.ellipse(0, 0, 2.1, 0.18, 0, 0, 6.29); e.fill();
+      e.fillStyle = col; e.beginPath(); e.moveTo(-2, -0.35); e.lineTo(-1.9, -0.95); e.lineTo(-0.9, -1.05); e.lineTo(-0.4, -1.65); e.lineTo(0.9, -1.65); e.lineTo(1.45, -1.05); e.lineTo(2.05, -0.95); e.lineTo(2.1, -0.35); e.closePath(); e.fill();
+      e.fillStyle = burnt ? "#0a0808" : "rgba(30,40,50,0.85)"; e.beginPath(); e.moveTo(-0.3, -1.55); e.lineTo(0.25, -1.55); e.lineTo(0.25, -1.1); e.lineTo(-0.75, -1.1); e.fill(); e.beginPath(); e.moveTo(0.4, -1.55); e.lineTo(0.85, -1.55); e.lineTo(1.3, -1.1); e.lineTo(0.4, -1.1); e.fill();
+      if (!burnt) { e.fillStyle = "rgba(90,50,25,0.55)"; e.beginPath(); e.ellipse(-1.2, -0.7, 0.4, 0.2, 0.2, 0, 6.29); e.ellipse(1.3, -0.6, 0.3, 0.15, 0, 0, 6.29); e.fill(); }
+      e.fillStyle = "#121010"; e.beginPath(); e.arc(-1.25, -0.3, 0.38, 0, 6.29); e.arc(1.3, -0.3, 0.38, 0, 6.29); e.fill();
+      e.fillStyle = burnt ? "#2a2420" : "#6a6a70"; e.beginPath(); e.arc(-1.25, -0.3, 0.15, 0, 6.29); e.arc(1.3, -0.3, 0.15, 0, 6.29); e.fill();
+      if (burnt) { e.fillStyle = `rgba(255,${100 + Math.random() * 60 | 0},20,0.7)`; e.beginPath(); e.arc(0.2 + Math.sin(t.time * 7) * 0.3, -1.1, 0.07, 0, 6.29); e.fill(); }
+      else {
+        let bob = Math.sin(t.time * 3 + b.seed * 5) * 0.12, hpR = Math.max(0, Math.min(1, b.hp / t.carMaxHp));
+        e.fillStyle = "rgba(0,0,0,0.6)"; __svRR(e, -0.75, -2.55 + bob, 1.5, 0.42, 0.12); e.fill();
+        e.fillStyle = "#ffd23f"; e.font = "0.3px Lalezar, sans-serif"; e.textAlign = "center"; e.textBaseline = "middle"; e.fillText("ماشین رهاشده", 0, -2.36 + bob);
+        e.fillStyle = "#333"; e.fillRect(-0.6, -2.05 + bob, 1.2, 0.08); e.fillStyle = hpR > 0.6 ? "#4caf50" : "#ff9800"; e.fillRect(-0.6, -2.05 + bob, 1.2 * hpR, 0.08);
+      }
+    }
+    e.restore();
+  }
+}
+function __svItem(e, t, n, r, i, s) {
+  let k = n.kind;
+  if (k !== "med" && k !== "repair" && k !== "ammo_sg" && k !== "ammo_smg") return !1;
+  let b = Math.sin(t.time * 3 + n.x) * 0.1 * s;
+  e.save(); e.translate(r, i + b); e.scale(s, s);
+  e.fillStyle = "rgba(255,230,150,0.18)"; e.beginPath(); e.arc(0, 0, 0.55, 0, 6.29); e.fill();
+  if (k === "med") { e.fillStyle = "#f2f2f2"; __svRR(e, -0.32, -0.25, 0.64, 0.5, 0.06); e.fill(); e.fillStyle = "#d32f2f"; e.fillRect(-0.07, -0.18, 0.14, 0.36); e.fillRect(-0.18, -0.07, 0.36, 0.14); }
+  else if (k === "repair") { e.fillStyle = "#2f5f8f"; __svRR(e, -0.32, -0.25, 0.64, 0.5, 0.06); e.fill(); e.strokeStyle = "#e0e0e0"; e.lineWidth = 0.08; e.beginPath(); e.moveTo(-0.15, 0.13); e.lineTo(0.12, -0.12); e.stroke(); e.beginPath(); e.arc(0.15, -0.15, 0.07, 0, 6.29); e.stroke(); }
+  else { e.fillStyle = "#4a5a2e"; __svRR(e, -0.34, -0.22, 0.68, 0.44, 0.04); e.fill(); e.fillStyle = k === "ammo_sg" ? "#c0392b" : "#d4af37"; for (let q = 0; q < 4; q++) e.fillRect(-0.24 + q * 0.13, -0.34, 0.08, 0.16); e.fillStyle = "#e8e0c0"; e.font = "0.16px sans-serif"; e.textAlign = "center"; e.textBaseline = "middle"; e.fillText(k === "ammo_sg" ? "SG" : "SMG", 0, 0.03); }
+  e.restore();
+  return !0;
+}
+function __svCarFx(e, t, T, s) {
+  let b = t.vehicle, d = t.svWrecked ? 1 : 1 - t.carHp / t.carMaxHp, bl = t.carBlood || 0;
+  if (d < 0.08 && bl < 0.05 && !(t.carHurt > 0)) return;
+  e.save(); e.translate(T.x, T.y); e.rotate(-T.angle); e.scale(s, s);
+  e.beginPath(); b.body.forEach(([x, y], i) => (i ? e.lineTo(x, -y) : e.moveTo(x, -y))); e.closePath(); e.clip();
+  e.fillStyle = `rgba(18,12,8,${t.svWrecked ? 0.78 : d * 0.5})`; e.fillRect(-4, -3, 8, 6);
+  if (bl > 0.05) { e.fillStyle = `rgba(100,6,6,${Math.min(0.7, bl)})`; for (let i = 0; i < 7; i++) { e.beginPath(); e.ellipse(Math.sin(i * 2.3) * 1.5, -0.2 - Math.abs(Math.cos(i * 1.7)) * 0.5, 0.12 + bl * 0.25, 0.06 + bl * 0.1, i, 0, 6.29); e.fill(); } }
+  if (d > 0.3) { e.strokeStyle = "rgba(220,220,220,0.35)"; e.lineWidth = 0.03; e.beginPath(); for (let i = 0; i < 5; i++) { e.moveTo(-1.5 + i * 0.7, -0.5); e.lineTo(-1.2 + i * 0.7, -0.2); } e.stroke(); }
+  if (t.carHurt > 0) { e.fillStyle = `rgba(255,60,40,${t.carHurt})`; e.fillRect(-4, -3, 8, 6); }
+  e.restore();
+}
+function __svPlayer(e, t, f, p, s) {
+  let P = t.pl, x = f(P.rx), y = p(P.ry);
+  e.globalAlpha = 0.3; e.fillStyle = "#000"; e.beginPath(); e.ellipse(x, p(t.svGround(P.rx)) + 0.03 * s, 0.4 * s, 0.07 * s, 0, 0, 6.29); e.fill(); e.globalAlpha = 1;
+  e.save(); e.translate(x, y); e.scale(s, s); if (P.face < 0) e.scale(-1, 1);
+  if (P.dead) { let k = Math.min(1, (t.endTimer || 0) * 2.5); e.translate(-0.1 * k, -0.12 * k); e.rotate(-k * 1.5); }
+  let spd = Math.abs(P.vx), run = spd > 4, ph = P.anim * (run ? 11 : 7.5),
+    legA = spd > 0.3 ? (run ? 0.8 : 0.45) * Math.min(1, spd / 2.6) : 0,
+    bob = spd > 0.3 ? Math.abs(Math.cos(ph)) * 0.05 : Math.sin(P.anim * 2) * 0.01,
+    hipY = -0.94 - bob, lean = run ? 0.2 : 0.06, hurt = P.hurt > 0,
+    skin = hurt ? "#f0b8a8" : "#c99a78", jacket = hurt ? "#7a4a3a" : "#4b5a3a", pants = "#2d3138",
+    atk = P.atk > 0 ? Math.sin(Math.PI * Math.min(1, (P.atkM - P.atk) / P.atkM)) : 0, kick = P.atk > 0 && P.atkT === "kick", punch = P.atk > 0 && P.atkT === "punch";
+  if (kick) lean = -0.25 * atk;
+  if (punch) lean = 0.25 * atk;
+  let legs = (back) => {
+    let q = ph + (back ? Math.PI : 0), a = Math.sin(q) * legA, kn = Math.max(0, -Math.cos(q)) * (legA * 1.3 + 0.08);
+    if (!P.g) { a = back ? -0.3 : 0.5; kn = back ? 0.9 : 0.7; }
+    if (kick && !back) { a = 0.3 + 1.25 * atk; kn = 0.9 * (1 - atk); }
+    if (kick && back) { a = -0.15; kn = 0.15; }
+    let ft = __zSeg(e, 0, hipY, a, 0.47, -kn, 0.46, 0.16, 0.135, back ? __zShade(pants, 0.7) : pants);
+    e.fillStyle = "#1a1512"; e.beginPath(); e.ellipse(ft[0] + 0.07, ft[1] + 0.01, 0.13, 0.06, 0, 0, 6.29); e.fill();
+  };
+  let shL = 0.58, sx = Math.sin(lean) * shL, sy = hipY - Math.cos(lean) * shL,
+    w = __SVWL[P.wi], rel = P.reload > 0, rc = P.recoil * 0.18;
+  let arm = (back) => {
+    let a1, a2;
+    if (punch) { a1 = back ? 1.0 : 0.9 + 0.75 * atk; a2 = back ? 1.6 : 1.4 * (1 - atk); }
+    else if (rel) { a1 = back ? 0.7 : 0.9; a2 = back ? 1.2 : 0.8; }
+    else if (kick) { a1 = back ? 0.5 : 2.2; a2 = 0.6; }
+    else { a1 = back ? 1.3 - rc : 1.5 - rc; a2 = back ? 0.45 : 0.08; if (w === "pistol" && back) { a1 = 1.35 - rc; a2 = 0.25; } }
+    let end = __zSeg(e, sx, sy + 0.06, a1, 0.3, a2, 0.28, 0.115, 0.1, back ? __zShade(jacket, 0.7) : jacket);
+    e.fillStyle = back ? __zShade(skin, 0.7) : skin; e.beginPath(); e.arc(end[0], end[1], 0.065, 0, 6.29); e.fill();
+    return end;
+  };
+  let gun = (hx, hy) => {
+    if (punch || kick) return;
+    e.save(); e.translate(hx, hy); e.rotate(rel ? 0.7 : -rc * 1.2);
+    e.fillStyle = "#1b1b1d";
+    if (w === "pistol") { e.fillRect(-0.02, -0.07, 0.3, 0.08); e.fillRect(-0.02, -0.02, 0.07, 0.14); }
+    else if (w === "shotgun") { e.fillStyle = "#5a3a22"; e.fillRect(-0.45, -0.04, 0.35, 0.1); e.fillStyle = "#1b1b1d"; e.fillRect(-0.12, -0.07, 0.9, 0.07); e.fillRect(0.1, -0.01, 0.45, 0.06); }
+    else { e.fillRect(-0.3, -0.07, 0.75, 0.1); e.fillRect(0.02, 0.0, 0.08, 0.2); e.fillRect(-0.32, -0.05, 0.14, 0.12); e.fillStyle = "#333"; e.fillRect(0.3, -0.1, 0.12, 0.03); }
+    if (P.flash > 0) { let L = w === "shotgun" ? 0.8 : w === "smg" ? 0.47 : 0.3; e.fillStyle = "rgba(255,210,90,0.95)"; e.beginPath(); e.moveTo(L, -0.08); e.lineTo(L + 0.35 + Math.random() * 0.2, -0.04); e.lineTo(L, 0.02); e.fill(); e.fillStyle = "rgba(255,240,180,0.9)"; e.beginPath(); e.arc(L + 0.05, -0.035, 0.07, 0, 6.29); e.fill(); }
+    e.restore();
+  };
+  e.lineCap = "round";
+  e.fillStyle = "#4a3624"; e.save(); e.translate(sx * 0.5 - 0.2, (sy + hipY) / 2); e.rotate(lean); __svRR(e, -0.14, -0.26, 0.24, 0.48, 0.06); e.fill(); e.restore();
+  legs(!0); let bh = arm(!0);
+  e.save(); e.translate(0, hipY); e.rotate(lean);
+  e.fillStyle = "#151311"; __svRR(e, -0.2, -0.64, 0.4, 0.7, 0.12); e.fill();
+  let gr = e.createLinearGradient(-0.18, 0, 0.18, 0); gr.addColorStop(0, __zShade(jacket, 0.65)); gr.addColorStop(0.6, __zShade(jacket, 1.12)); gr.addColorStop(1, __zShade(jacket, 0.85));
+  e.fillStyle = gr; __svRR(e, -0.175, -0.62, 0.35, 0.66, 0.1); e.fill();
+  e.fillStyle = "#3a2a1a"; e.fillRect(-0.18, -0.08, 0.36, 0.07); e.fillStyle = "#2c3a26"; e.fillRect(-0.05, -0.5, 0.17, 0.32);
+  e.fillStyle = "#7a1c18"; e.fillRect(-0.12, -0.62, 0.26, 0.06);
+  e.restore();
+  let hx = sx + Math.sin(lean) * 0.17, hy = sy - Math.cos(lean) * 0.17;
+  e.fillStyle = "#151311"; e.beginPath(); e.arc(hx, hy, 0.145, 0, 6.29); e.fill();
+  e.fillStyle = skin; e.beginPath(); e.arc(hx, hy, 0.125, 0, 6.29); e.fill();
+  e.fillStyle = "#2a2018"; e.beginPath(); e.arc(hx - 0.01, hy - 0.03, 0.13, 3.3, 6.0); e.fill();
+  e.fillStyle = "#3e4a30"; e.beginPath(); e.arc(hx, hy - 0.05, 0.135, 3.14, 6.28); e.fill(); e.fillRect(hx, hy - 0.07, 0.19, 0.035);
+  e.fillStyle = "#111"; e.beginPath(); e.arc(hx + 0.07, hy, 0.018, 0, 6.29); e.fill();
+  e.fillStyle = "rgba(40,30,20,0.55)"; e.beginPath(); e.arc(hx + 0.04, hy + 0.06, 0.07, 0, 3.14); e.fill();
+  let fh = arm(!1); gun(fh[0], fh[1]);
+  legs(!1);
+  e.restore();
+}
+function __svFore(e, t, f, p, h, g, s, T) {
+  if (!t.pl) return;
+  __svCarFx(e, t, T, s);
+  if (t.svOnFoot) __svPlayer(e, t, f, p, s);
+}
+function __svAtmo(e, t, n, r, f, p, s) {
+  if (!t.pl) return;
+  e.fillStyle = "rgba(14,10,24,0.16)"; e.fillRect(0, 0, n, r);
+  let fg = e.createLinearGradient(0, r * 0.4, 0, r);
+  fg.addColorStop(0, "rgba(150,150,170,0)"); fg.addColorStop(0.6, "rgba(140,140,160,0.12)"); fg.addColorStop(1, "rgba(120,120,140,0.24)");
+  e.fillStyle = fg; e.fillRect(0, r * 0.4, n, r * 0.6);
+  e.fillStyle = "rgba(170,170,190,0.07)";
+  for (let k = 0; k < 4; k++) {
+    let W = n + 600, x = ((((k * 397) - t.cam.x * s * (0.7 + k * 0.15) - t.time * 12 * (k + 1)) % W) + W) % W - 300;
+    e.beginPath(); e.ellipse(x, r * (0.72 + k * 0.06), 260, 34, 0, 0, 6.29); e.fill();
+  }
+  e.save(); e.globalCompositeOperation = "lighter";
+  if (!t.svOnFoot && !t.svWrecked) {
+    let v = t.view, ca = Math.cos(v.ca), sa = Math.sin(v.ca), fx = v.cx + ca * 1.9 - sa * 0.25, fy = v.cy + sa * 1.9 + ca * 0.25,
+      X = f(fx), Y = p(fy), L = 13 * s, ang = -v.ca, spr = 0.2,
+      gr = e.createRadialGradient(X, Y, 0, X, Y, L);
+    gr.addColorStop(0, "rgba(255,240,190,0.32)"); gr.addColorStop(1, "rgba(255,240,190,0)");
+    e.fillStyle = gr; e.beginPath(); e.moveTo(X, Y);
+    e.lineTo(X + Math.cos(ang - spr) * L, Y + Math.sin(ang - spr) * L); e.lineTo(X + Math.cos(ang + spr * 1.4) * L, Y + Math.sin(ang + spr * 1.4) * L); e.closePath(); e.fill();
+  }
+  if (t.svLight > 0.02) {
+    let fc = t.svFocus(), X = f(fc.x), Y = p(fc.y), R = Math.max(n, r) * 0.7, gr = e.createRadialGradient(X, Y, 0, X, Y, R);
+    gr.addColorStop(0, `rgba(255,150,60,${0.4 * t.svLight})`); gr.addColorStop(1, "rgba(255,120,40,0)");
+    e.fillStyle = gr; e.fillRect(0, 0, n, r);
+  }
+  e.restore();
+  if (t.svBolt > 0) { e.fillStyle = `rgba(210,220,255,${t.svBolt * (0.25 + 0.15 * Math.sin(t.time * 60))})`; e.fillRect(0, 0, n, r); }
+  let vg = e.createRadialGradient(n / 2, r / 2, Math.min(n, r) * 0.35, n / 2, r / 2, Math.max(n, r) * 0.72);
+  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.42)");
+  e.fillStyle = vg; e.fillRect(0, 0, n, r);
+}
+function __svHud(e, t, n, r) {
+  if (!t.pl) return;
+  let P = t.pl, cx = n / 2;
+  e.save(); e.textAlign = "center"; e.textBaseline = "middle";
+  let bw = Math.min(170, n * 0.22), by = 66, hr = Math.max(0, P.hp / P.max);
+  e.fillStyle = "rgba(0,0,0,0.55)"; __svRR(e, cx - bw / 2 - 6, by - 9, bw + 12, 18, 9); e.fill();
+  e.fillStyle = "#3a0d0d"; __svRR(e, cx - bw / 2, by - 5, bw, 10, 5); e.fill();
+  e.fillStyle = hr > 0.5 ? "#e53935" : hr > 0.25 ? "#ff7043" : (Math.sin(t.time * 10) > 0 ? "#ff1744" : "#8a0f0f"); __svRR(e, cx - bw / 2, by - 5, bw * hr, 10, 5); e.fill();
+  e.fillStyle = "#fff"; e.font = "11px Lalezar, sans-serif"; e.fillText(`سلامتی ${__svFa(Math.ceil(P.hp))}`, cx, by + 1);
+  if (t.svOnFoot && !P.dead) {
+    let w = __SVWL[P.wi], W = __SVW[w], A = P.ammo[w], nm = W.name, num = `${__svFa(A[0])} / ${A[1] === 1 / 0 ? "∞" : __svFa(A[1])}`, y = r - 30;
+    e.font = "15px Lalezar, sans-serif"; let w1 = e.measureText(nm).width, w2 = e.measureText(num).width, tw = w1 + w2 + 44;
+    e.fillStyle = "rgba(0,0,0,0.55)"; __svRR(e, cx - tw / 2, y - 14, tw, 28, 14); e.fill();
+    e.direction = "ltr"; e.textAlign = "left"; e.fillStyle = A[0] === 0 ? "#ff5252" : "#ffffff"; e.fillText(num, cx - tw / 2 + 14, y + 1);
+    e.textAlign = "right"; e.fillStyle = "#ffd23f"; e.fillText(nm, cx + tw / 2 - 14, y + 1); e.textAlign = "center";
+    if (P.reload > 0) { let k = 1 - P.reload / W.reload; e.fillStyle = "#ffd23f"; e.fillRect(cx - tw / 2 + 10, y + 10, (tw - 20) * k, 3); }
+  }
+  if (t.svNear && !t.ended) {
+    let v = t.svNear === "car" ? "دکمهٔ «سوار» را بزن" : "ماشین رهاشده — دکمهٔ «سوار»";
+    e.font = "14px Lalezar, sans-serif"; let tw = e.measureText(v).width + 20, y = r * 0.47;
+    e.fillStyle = "rgba(0,0,0,0.6)"; __svRR(e, cx - tw / 2, y - 13, tw, 26, 13); e.fill(); e.fillStyle = "#7fe0ff"; e.fillText(v, cx, y + 1);
+  }
+  if (t.svMsg && t.svMsgT > 0) {
+    e.globalAlpha = Math.min(1, t.svMsgT * 2); e.font = "17px Lalezar, sans-serif";
+    let tw = e.measureText(t.svMsg).width + 28, y = r * 0.34;
+    e.fillStyle = "rgba(10,6,6,0.7)"; __svRR(e, cx - tw / 2, y - 16, tw, 32, 16); e.fill();
+    e.fillStyle = "#ffcf7a"; e.fillText(t.svMsg, cx, y + 1); e.globalAlpha = 1;
+  }
+  e.restore();
+}
+function __svBtns(v, d, i, E) {
+  let mk = (label, style, act, cls) => (0, $.jsx)("button", {
+    "aria-label": label,
+    ...(typeof act === "string" ? E(act) : { onPointerDown: (ev) => { ev.preventDefault(); i.start(); d.current && d.current.svAction(act.a); }, onContextMenu: (ev) => ev.preventDefault() }),
+    className: "absolute flex items-center justify-center rounded-full border-2 border-white/40 bg-white/15 backdrop-blur-md shadow-xl active:scale-90 active:bg-white/35 transition-transform select-none touch-none font-display text-white " + (cls || ""),
+    style: Object.assign({ position: "absolute", zIndex: 30 }, style),
+    children: (0, $.jsx)("span", { className: "pointer-events-none text-sm leading-tight text-center drop-shadow", children: label }),
+  });
+  let out = [], foot = !!v.onFoot;
+  out.push(mk(foot ? (v.near === "ab" ? "سوار رهاشده" : "سوار") : "پیاده", { bottom: "118px", left: "20px", width: "66px", height: "66px" }, { a: "enter" }, foot && v.near ? "border-cyan-300 bg-cyan-400/30 animate-pulse" : ""));
+  if (foot) {
+    out.push(mk("مشت", { bottom: "20px", right: "112px", width: "64px", height: "64px" }, "punch"));
+    out.push(mk("لگد", { bottom: "92px", right: "112px", width: "64px", height: "64px" }, "kick"));
+    out.push(mk("پرش", { bottom: "164px", right: "114px", width: "58px", height: "58px" }, "jump"));
+    out.push(mk(v.wname || "اسلحه", { bottom: "118px", left: "94px", width: "62px", height: "62px" }, { a: "switch" }));
+    out.push(mk("مهمات", { bottom: "192px", left: "20px", width: "56px", height: "56px" }, { a: "ammo" }, "text-xs"));
+  }
+  if (v.wrecked) out.push(mk("خرید ماشین ۶۰۰", { bottom: "192px", left: "84px", width: "74px", height: "56px" }, { a: "buycar" }, "text-[11px] rounded-2xl border-yellow-300 bg-yellow-500/30"));
+  return out;
+}
 function cs(e, t, n, r) {
   let i = t.stage,
     { x: a, y: o, ppm: s } = t.cam,
@@ -13458,6 +14451,7 @@ function cs(e, t, n, r) {
     g = a + (n - u) / s + 2,
     _ = [];
   for (let e = Math.floor(h); e <= g; e += 0.5) _.push([f(e), p(t.height(e))]);
+  __svBack(e, t, f, p, h, g, s, n, r);
   let v = e.createLinearGradient(0, p(o), 0, p(o) + r);
   (v.addColorStop(0, i.ground.fill),
     v.addColorStop(1, i.ground.dark),
@@ -13551,6 +14545,7 @@ function cs(e, t, n, r) {
       (e.font = `${Math.round(0.45 * s)}px Lalezar, sans-serif`),
       e.fillText(`رکورد`, n + 0.65 * s, r - 3.5 * s));
   }
+  __svProps(e, t, f, p, h, g, s);
   for (let n of t.items) {
     if (n.x < h || n.x > g) continue;
     let r = f(n.x),
@@ -13578,6 +14573,7 @@ function cs(e, t, n, r) {
           ((e.fillStyle = c[1]),
           (e.font = `${Math.round(a * (n.value >= 100 ? 0.7 : 0.9))}px Lalezar, sans-serif`),
           e.fillText(Io(n.value), r, i + a * 0.05)));
+    } else if (__svItem(e, t, n, r, i, s)) {
     } else {
       let n = Math.sin(t.time * 3) * 0.12 * s,
         a = 0.85 * s,
@@ -13706,6 +14702,7 @@ function cs(e, t, n, r) {
     }
   }
 
+  __svFore(e, t, f, p, h, g, s, T);
   __zDraw(e, t, f, p, h, g, s, 1);
   __zHurtFx(e, t, n, r);
   for (let n of t.popups)
@@ -13717,6 +14714,7 @@ function cs(e, t, n, r) {
       (e.fillStyle = n.color),
       e.fillText(n.text, f(n.x), p(n.y)));
   e.globalAlpha = 1;
+  __svAtmo(e, t, n, r, f, p, s);
   let O = is(`vignette`, n, r, Math.min(1, m), (e) => {
     let t = e.createRadialGradient(
       n / 2,
@@ -13731,7 +14729,7 @@ function cs(e, t, n, r) {
       (e.fillStyle = t),
       e.fillRect(0, 0, n, r));
   });
-  (e.drawImage(O, 0, 0, n, r), ls(e, n, r, t.rpm));
+  (e.drawImage(O, 0, 0, n, r), t.svOnFoot || ls(e, n, r, t.rpm), __svHud(e, t, n, r));
 }
 function ls(e, t, n, r) {
   let i = Math.max(38, Math.min(70, Math.min(t, n) * 0.09)),
@@ -13909,6 +14907,7 @@ var us = class {
     }
     playMusic(e) {
       this.wantSong = e;
+      this.svAmb && this.svAmb(e === `game`);
       let t = this.ctx;
       !t ||
         this.song === e ||
@@ -14210,6 +15209,59 @@ var us = class {
       this.hit(e, 0.06, 2600, 0.28, "bandpass");
       this.tone(120, e, 0.05, "square", 0.05, 60);
     }
+    svEvent(e, t) {
+      if (!this.ok()) return;
+      let c = this.ctx.currentTime, R = Math.random;
+      switch (e) {
+        case "sv_gun":
+          if (t === "shotgun") { this.hit(c, 0.35, 1800, 0.6, "lowpass"); this.hit(c, 0.08, 4500, 0.3, "bandpass"); this.tone(70, c, 0.25, "sine", 0.45, 35); this.hit(c + 0.32, 0.05, 2500, 0.12, "bandpass"); this.hit(c + 0.42, 0.05, 1800, 0.12, "bandpass"); }
+          else if (t === "smg") { if (!this.zGate("smg", 0.06)) return; this.hit(c, 0.07, 2800, 0.3, "bandpass"); this.tone(140, c, 0.05, "square", 0.06, 70); }
+          else { this.hit(c, 0.14, 2400, 0.42, "bandpass"); this.tone(110, c, 0.1, "sine", 0.3, 50); this.hit(c, 0.03, 6000, 0.15, "highpass"); }
+          break;
+        case "sv_reload": this.hit(c + 0.1, 0.04, 3000, 0.18, "bandpass"); this.hit(c + 0.5, 0.05, 2200, 0.2, "bandpass"); this.tone(900, c + 0.55, 0.03, "square", 0.03); break;
+        case "sv_empty": this.hit(c, 0.03, 3500, 0.15, "bandpass"); break;
+        case "sv_switch": this.hit(c, 0.04, 2600, 0.15, "bandpass"); this.hit(c + 0.12, 0.05, 1800, 0.15, "bandpass"); break;
+        case "sv_melee":
+          if (t >= 2) { this.hit(c, 0.12, t === 3 ? 600 : 900, t === 3 ? 0.55 : 0.4, "lowpass"); this.tone(t === 3 ? 70 : 95, c, 0.12, "sine", 0.3, 40); }
+          else this.hit(c, 0.12, 1400, 0.08, "bandpass");
+          break;
+        case "sv_hurt": if (!this.zGate("hurt", 0.25)) return; this.tone(240 + R() * 40, c, 0.18, "sawtooth", 0.06, 150); this.hit(c, 0.12, 700, 0.3, "lowpass"); break;
+        case "sv_die": this.tone(200, c, 1.2, "sawtooth", 0.08, 60); this.hit(c, 0.5, 500, 0.4, "lowpass"); this.tone(55, c + 0.1, 1.5, "sine", 0.3, 30); break;
+        case "sv_step": if (!this.zGate("step", 0.12)) return; this.hit(c, 0.06, t ? 700 : 500, t ? 0.14 : 0.09, "lowpass"); break;
+        case "sv_jump": this.hit(c, 0.08, 900, 0.1, "lowpass"); break;
+        case "sv_door": this.hit(c, 0.08, 1200, 0.25, "bandpass"); this.hit(c + 0.1, 0.12, 500, 0.35, "lowpass"); break;
+        case "sv_start": this.tone(60, c, 0.6, "sawtooth", 0.1, 120); this.hit(c, 0.5, 600, 0.2, "lowpass"); break;
+        case "sv_carhit": if (!this.zGate("carhit", 0.12)) return; this.hit(c, 0.25, 2200, Math.min(0.6, 0.15 + (t || 4) * 0.02), "bandpass"); this.tone(180, c, 0.15, "triangle", 0.06, 90); break;
+        case "sv_wreck": this.explosionSound(); this.hit(c + 0.15, 1.6, 900, 0.5, "lowpass"); this.tone(40, c, 1.8, "sine", 0.5, 22); break;
+        case "sv_break": this.hit(c, 0.25, 1200, 0.45, "lowpass"); this.hit(c + 0.03, 0.15, 2600, 0.25, "bandpass"); this.hit(c + 0.09, 0.1, 1800, 0.18, "bandpass"); break;
+        case "sv_crate": this.hit(c, 0.18, 1500, 0.35, "lowpass"); this.hit(c + 0.05, 0.08, 3000, 0.15, "bandpass"); break;
+        case "sv_pickup": [523, 659, 784].forEach((f, i) => this.tone(f, c + i * 0.06, 0.15, "triangle", 0.08)); break;
+        case "sv_buy": this.tone(784, c, 0.08, "square", 0.04); this.tone(1175, c + 0.07, 0.18, "triangle", 0.08); break;
+        case "sv_thunder": this.hit(c + 0.4 + R() * 0.6, 2.4, 380, 0.3, "lowpass"); this.tone(38, c + 0.5, 2, "sine", 0.18, 25); break;
+      }
+    }
+    svAmb(on) {
+      if (!this.ok()) { this._ambWant = on; return; }
+      if (on && !this._amb) {
+        let t = this.ctx, s = t.createBufferSource(), f = t.createBiquadFilter(), g = t.createGain(), lfo = t.createOscillator(), lg = t.createGain();
+        s.buffer = this.brown; s.loop = !0; f.type = "bandpass"; f.frequency.value = 420; f.Q.value = 0.8;
+        lfo.frequency.value = 0.09; lg.gain.value = 260; lfo.connect(lg).connect(f.frequency);
+        g.gain.value = 0.0001; g.gain.setTargetAtTime(0.22, t.currentTime, 1.5);
+        s.connect(f).connect(g).connect(this.musicBus); s.start(); lfo.start();
+        this._amb = { s, g, lfo };
+        this._ambT = setInterval(() => {
+          if (!this.ok() || document.hidden) return;
+          let c = this.ctx.currentTime, r = Math.random();
+          if (r < 0.3) { let o = c + Math.random(); this.note(ds(40 + ((Math.random() * 5) | 0)), o, 3.5, "sawtooth", 0.025, this.musicBus, 300, 1.2); }
+          else if (r < 0.5) { let o = this.ctx.createOscillator(), gg = this.ctx.createGain(), bp = this.ctx.createBiquadFilter(), f0 = 300 + Math.random() * 200; o.type = "sawtooth"; o.frequency.setValueAtTime(f0, c); o.frequency.linearRampToValueAtTime(f0 * 1.6, c + 0.9); o.frequency.linearRampToValueAtTime(f0 * 0.9, c + 2.4); bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 6; gg.gain.setValueAtTime(1e-4, c); gg.gain.exponentialRampToValueAtTime(0.03, c + 0.6); gg.gain.exponentialRampToValueAtTime(1e-4, c + 2.6); o.connect(bp).connect(gg).connect(this.musicBus); o.start(c); o.stop(c + 2.7); }
+          else if (r < 0.65) { for (let i = 0; i < 3; i++) this.note(1800 + Math.random() * 400, c + i * 0.22, 0.12, "square", 0.012, this.musicBus, 2600); }
+          else if (r < 0.8) { this.note(ds(86 + ((Math.random() * 4) | 0)), c, 4, "sine", 0.02, this.musicBus, 4000, 0.8); }
+        }, 4200);
+      } else if (!on && this._amb) {
+        let a = this._amb; this._amb = null; clearInterval(this._ambT);
+        try { a.g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4); setTimeout(() => { try { a.s.stop(); a.lfo.stop(); } catch (er) {} }, 1500); } catch (er) {}
+      }
+    }
     explosionSound() {
       if (!this.ok() || !this.zGate("boom", 0.08)) return;
       let e = this.ctx.currentTime;
@@ -14231,46 +15283,46 @@ var us = class {
   hs = [53, 57, 60],
   gs = {
     menu: {
-      bpm: 108,
-      chords: [fs, ms, hs, ps, fs, ms, [62, 65, 69], ps],
-      kick: `x.......x.......`,
+      bpm: 96,
+      chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62], [57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59]],
+      kick: `x.......x..x....`,
       snare: `....x.......x...`,
       hat: `..x...x...x...x.`,
       bass: `x..x..x.x..x..x.`,
       arp: `x.x.x.x.x.x.x.x.`,
       melody: [
-        [76, Q, Q, 79, Q, Q, 76, Q, 74, Q, 72, Q, Q, Q, Q, Q],
-        [72, Q, Q, 76, Q, Q, 72, Q, 69, Q, Q, Q, Q, Q, Q, Q],
-        [69, Q, 72, Q, 77, Q, Q, 76, Q, 74, Q, 72, Q, Q, Q, Q],
-        [74, Q, Q, 71, Q, Q, 74, Q, 79, Q, Q, Q, Q, Q, Q, Q],
-        [76, Q, Q, 79, Q, Q, 84, Q, 83, Q, 79, Q, Q, Q, Q, Q],
-        [81, Q, Q, 79, Q, Q, 76, Q, 72, Q, Q, Q, Q, Q, Q, Q],
+        [76, Q, Q, 72, Q, Q, 74, Q, 76, Q, Q, Q, Q, Q, Q, Q],
+        [77, Q, Q, 76, Q, Q, 72, Q, 69, Q, Q, Q, Q, Q, Q, Q],
+        [72, Q, Q, 71, Q, Q, 72, Q, 76, Q, Q, Q, 79, Q, Q, Q],
+        [74, Q, Q, Q, 71, Q, Q, Q, 67, Q, Q, Q, Q, Q, Q, Q],
+        [76, Q, Q, 79, Q, Q, 81, Q, 79, Q, 76, Q, Q, Q, Q, Q],
+        [77, Q, Q, 76, Q, Q, 74, Q, 72, Q, Q, Q, Q, Q, Q, Q],
         [74, Q, 77, Q, 81, Q, Q, 79, Q, 77, Q, 74, Q, Q, Q, Q],
-        [79, Q, 77, Q, 74, Q, 71, Q, 74, Q, Q, Q, Q, Q, Q, Q],
+        [76, Q, Q, Q, 71, Q, Q, Q, 68, Q, Q, Q, Q, Q, Q, Q],
       ],
       melodyLen: 3,
       lead: `triangle`,
     },
     game: {
-      bpm: 140,
-      chords: [ms, hs, fs, ps, ms, hs, [64, 67, 71], ps],
-      kick: `x...x...x...x...`,
-      snare: `....x.......x...`,
-      hat: `x.x.x.x.x.x.x.xx`,
-      bass: `x.ox.ox.x.ox.oxo`,
-      arp: `xxxxxxxxxxxxxxxx`,
+      bpm: 72,
+      chords: [[57, 60, 64], [53, 57, 60], [50, 53, 57], [52, 56, 59], [57, 60, 64], [55, 58, 62], [53, 57, 60], [52, 56, 59]],
+      kick: `xx..............`,
+      snare: `................`,
+      hat: `................`,
+      bass: `x.......x.......`,
+      arp: `x...x...x...x...`,
       melody: [
-        [81, Q, 81, Q, 84, Q, 81, Q, 79, Q, 76, Q, 79, Q, Q, Q],
-        [77, Q, 77, Q, 81, Q, 77, Q, 76, Q, 72, Q, 74, Q, Q, Q],
-        [76, Q, 79, Q, 84, Q, 79, Q, 83, Q, 84, Q, 79, Q, Q, Q],
-        [79, Q, 78, Q, 79, Q, 83, Q, 86, Q, Q, Q, 83, Q, Q, Q],
-        [81, Q, 81, Q, 84, Q, 81, Q, 88, Q, 86, Q, 84, Q, Q, Q],
-        [77, Q, 81, Q, 84, Q, 81, Q, 79, Q, 77, Q, 76, Q, Q, Q],
-        [76, Q, 79, Q, 83, Q, 79, Q, 76, Q, 74, Q, 71, Q, Q, Q],
-        [74, Q, 79, Q, 83, Q, 86, Q, 83, Q, Q, Q, 79, Q, Q, Q],
+        [76, Q, Q, Q, Q, Q, 77, Q, 76, Q, Q, Q, Q, Q, Q, Q],
+        [Q, Q, Q, Q, 72, Q, Q, Q, Q, Q, 71, Q, Q, Q, Q, Q],
+        [74, Q, Q, Q, Q, Q, Q, Q, 77, Q, Q, Q, 76, Q, Q, Q],
+        [Q, Q, Q, Q, 68, Q, Q, Q, 71, Q, Q, Q, Q, Q, Q, Q],
+        [72, Q, Q, Q, 76, Q, Q, Q, 81, Q, Q, Q, 80, Q, Q, Q],
+        [Q, Q, Q, Q, 79, Q, Q, Q, 74, Q, Q, Q, Q, Q, Q, Q],
+        [77, Q, Q, Q, Q, Q, 76, Q, 72, Q, Q, Q, Q, Q, Q, Q],
+        [71, Q, Q, Q, Q, Q, Q, Q, 68, Q, Q, Q, Q, Q, Q, Q],
       ],
-      melodyLen: 1.8,
-      lead: `square`,
+      melodyLen: 7,
+      lead: `sine`,
     },
   },
   $ = n();
@@ -14316,7 +15368,7 @@ function _s({
                       ? i.zombieHit()
                       : e === `zombie_groan` ? i.zombieGroan(t) : e === `zombie_attack` ? i.zombieAttack(t) : e === `zombie_bite` ? i.zombieBite(t) : e === `zombie_kill` ? i.zombieKill(t) :
        e === `shoot` ? i.shootSound(t) :
-       e === `explosion` && i.explosionSound();
+       e === `explosion` ? i.explosionSound() : i.svEvent && i.svEvent(e, t);
       }));
     let s = c.current,
       l = u.current,
@@ -14355,17 +15407,19 @@ function _s({
         if (
           (i.engine(
             o.rpm,
-            n && !o.ended && o.fuel > 0,
-            n && o.input.gas && o.fuel > 0,
+            n && !o.ended && !o.svOnFoot && !o.svWrecked,
+            n && o.input.gas && !o.svOnFoot && !o.svWrecked,
             n && c ? o.speed : 0,
           ),
           e - x > 150)
         ) {
           x = e;
-          let t = Math.round((o.fuel / o.maxFuel) * 100),
+          let t = Math.round((Math.max(0, o.carHp) / o.carMaxHp) * 100),
             n = Math.floor(o.distance),
             r = o.totalCoins;
-          if (t !== E || n !== D || r !== O) {
+          let sg = o.svSig();
+          if (t !== E || n !== D || r !== O || sg !== ee.sg) {
+            ee.sg = sg;
             E = t;
             D = n;
             O = r;
@@ -14376,7 +15430,7 @@ function _s({
               spd: Math.round(Math.abs(o.speed || 0) * 3.6),
               zombieKills: o.zombieKills || 0,
               zombieCombo: o.zombieCombo || 0,
-              zombieCoins: o.zombieCoins || 0,
+              zombieCoins: o.zombieCoins || 0, onFoot: o.svOnFoot, wrecked: o.svWrecked, near: o.svNear, wname: __SVW[__SVWL[o.pl.wi]].name,
             });
           }
         }
@@ -14401,6 +15455,13 @@ function _s({
         if (n === `arrowright` || n === `d`) o.input.gas = e;
         else if (n === `arrowleft` || n === `a`) o.input.brake = e;
         else if (n === ` ` || n === `space` || n === `z` || n === `x` || n === `s` || n === `arrowup`) o.input.shoot = e;
+        else if (n === `f`) o.input.punch = e;
+        else if (n === `g`) o.input.kick = e;
+        else if (n === `c` || n === `w`) o.input.jump = e;
+        else if (e && !t.repeat && n === `e`) o.svAction(`enter`);
+        else if (e && !t.repeat && n === `q`) o.svAction(`switch`);
+        else if (e && !t.repeat && n === `r`) o.svAction(`reload`);
+        else if (e && !t.repeat && n === `b`) o.svAction(`ammo`);
         else if (e && (n === `escape` || n === `p`)) T();
         else return;
         (e && i.start(), t.preventDefault());
@@ -14466,7 +15527,7 @@ function _s({
             (0, $.jsxs)(`div`, {
               className: `panel-game flex items-center gap-2 bg-card px-3 py-2`,
               children: [
-                (0, $.jsx)(m, { className: `size-5 text-fuel` }),
+                (0, $.jsx)(`span`, { className: `font-display text-sm text-white`, children: `ماشین` }),
                 (0, $.jsx)(`div`, {
                   className: `h-4 w-32 overflow-hidden rounded-full border-2 border-outline bg-muted sm:w-44`,
                   children: (0, $.jsx)(`div`, {
@@ -14510,7 +15571,7 @@ function _s({
         D &&
           (0, $.jsx)(`div`, {
             className: `pointer-events-none absolute left-1/2 top-20 -translate-x-1/2 font-display text-3xl text-fuel text-outline animate-blink`,
-            children: `بنزین کم!`,
+            children: v.wrecked ? `ماشین از کار افتاد!` : `ماشین آسیب جدی!`,
           }),
         (0, $.jsx)(`button`, {
           "aria-label": `ترمز`,
@@ -14572,6 +15633,7 @@ function _s({
             ],
           }),
         }),
+        ...__svBtns(v, d, i, E),
         (g || C) &&
           (0, $.jsx)(`div`, {
             className: `absolute inset-0 flex items-center justify-center bg-foreground/40 p-4`,
@@ -14584,9 +15646,7 @@ function _s({
                       children: [
                         (0, $.jsx)(`h2`, {
                           className: `font-display text-3xl sm:text-4xl text-accent`,
-                          children: C.reason === `crash`
-                              ? `راننده آسیب دید!`
-                              : `بنزین تمام شد!`,
+                          children: C.reason === `dead` ? `کشته شدی!` : C.reason === `crash` ? `راننده آسیب دید!` : `پایان بازی`,
                         }),
                         C.zombieMode && C.zombieKills > 0
                           ? (0, $.jsxs)(`p`, {
