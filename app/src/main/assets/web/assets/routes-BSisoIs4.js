@@ -12372,6 +12372,7 @@ var Fo = class {
           x = p.x + (i - (n - 1) / 2) * 0.9;
         this.items.push({ kind, x, y: this.height(x) + 0.55, value: kind === "coin" ? 50 + ((R() * 4) | 0) * 25 : 0, taken: !1 });
       }
+      window.__SB && window.__SB.crate && window.__SB.crate(this, p);
       this.onEvent?.("sv_crate");
     }
     svPickup(n) {
@@ -14137,11 +14138,12 @@ function __svBack(e, t, f, p, h, g, s, W, H) {
     e.lineTo(x, base - bh); e.lineTo(x + 20 - br * 8, base - bh + (br > 0.6 ? 14 : 0)); e.lineTo(x + 34, base - bh * (0.7 + br * 0.3));
   }
   e.lineTo(W, H); e.closePath(); e.fill();
-  if (!t.props) return;
+  if (!t.props) { window.__SB && window.__SB.back(e, t, f, p, h, g, s, W, H); return; }
   for (let b of t.props) {
     if (b.kind !== "bld" || b.x + b.w < h - 2 || b.x - b.w > g + 2) continue;
     __svBuilding(e, t, b, f, p, s);
   }
+  window.__SB && window.__SB.back(e, t, f, p, h, g, s, W, H);
 }
 function __svBuilding(e, t, b, f, p, s) {
   let gy = Math.min(t.height(b.x - b.w / 2), t.height(b.x), t.height(b.x + b.w / 2)) - 0.2, R = (k) => Math.abs(Math.sin(b.seed + k * 12.9898) * 43758.5453) % 1;
@@ -15398,9 +15400,10 @@ function _s({
       ee = (e) => {
         let t = (e - b) / 1e3;
         ((b = e),
-          !f.current && !C && o.update(t),
+          !f.current && !C && !(window.__SB && window.__SB.hold) && o.update(t),
           p.setTransform(g, 0, 0, g, 0, 0),
           cs(p, o, m, h),
+          window.__SB && window.__SB.frame(o, t, !f.current && !C, m, h, p),
           (s.dataset.sceneReady = `true`));
         let n = !f.current && !C,
           c = o.rearGround || o.frontGround;

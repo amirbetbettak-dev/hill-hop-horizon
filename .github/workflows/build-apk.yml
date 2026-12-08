@@ -34,17 +34,13 @@ jobs:
 
       - name: Commit APK directly to main branch
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.9.apk
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.8.apk
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.7.apk
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.6.apk
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.4.apk
-          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v1.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ./HillClimb-v2.0.apk
           cp app/build/outputs/apk/debug/app-debug.apk ./app-debug.apk
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add HillClimb-v1.9.apk HillClimb-v1.8.apk HillClimb-v1.7.apk HillClimb-v1.6.apk HillClimb-v1.4.apk HillClimb-v1.2.apk app-debug.apk
-          git commit -m "Update offline APK binaries with fixed scripts [skip ci]" || echo "No changes to commit"
+          git add HillClimb-v2.0.apk app-debug.apk
+          git commit -m "Add offline APK v2.0 [skip ci]" || echo "No changes to commit"
+          git pull --rebase origin main || true
           git push origin main || echo "Push failed or already up to date"
 
       - name: Upload APK to Artifacts
@@ -57,24 +53,15 @@ jobs:
       - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.9
-          name: "Hill Hop Horizon v1.9 - Zombie Survival"
+          tag_name: v2.0
+          name: "Hill Hop Horizon v2.0 - Survival Stage 1"
           body: |
-            نسخه v1.9 - بقا در آخرالزمان زامبی‌ها (کاملاً آفلاین)
-            - پیاده شدن از ماشین، راه رفتن، دویدن، پرش و سوار شدن دوباره
-            - مبارزه پیاده: مشت، لگد، کلت، شاتگان، مسلسل + خرید مهمات
-            - سلامتی شخصیت و ماشین، از کار افتادن ماشین، ماشین رهاشده و خرید ماشین نو
-            - زامبی‌های هوشمندتر، ساختمان، مانع، صندوق و بشکهٔ انفجاری
-            - حذف کامل بنزین؛ سکه تنها واحد پول
-            - نور، مه، انفجار و موسیقی/صدای محیطی ترسناک
-          files: app/build/outputs/apk/debug/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update legacy v1.2 release asset
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.2
+            نسخه 2.0 - بقا، مرحله ۱ (کاملاً آفلاین)
+            - گرسنگی، تشنگی، انرژی، خواب و درمان
+            - منابع قابل جمع‌آوری: چوب، سنگ، آهن، پارچه، قطعات الکترونیکی، سوخت، غذا، آب، دارو
+            - کوله‌پشتی با ظرفیت حمل، مصرف و فروش منابع
+            - ساخت ابزار، دارو، غذا، مهمات، کیت تعمیر خودرو و کوله‌های بزرگ‌تر
+            - چرخهٔ شب و روز و ذخیرهٔ خودکار پیشرفت
           files: app/build/outputs/apk/debug/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
