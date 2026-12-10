@@ -15402,7 +15402,7 @@ function _s({
         ((b = e),
           !f.current && !C && !(window.__SB && window.__SB.hold) && o.update(t),
           p.setTransform(g, 0, 0, g, 0, 0),
-          cs(p, o, m, h),
+          !(window.__SB && window.__SB.scene) && cs(p, o, m, h),
           window.__SB && window.__SB.frame(o, t, !f.current && !C, m, h, p),
           (s.dataset.sceneReady = `true`));
         let n = !f.current && !C,
